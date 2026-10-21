@@ -382,16 +382,15 @@ class RuleBook:
                        on_sets=tuple(n for n in self.on_sets if n != name))
 
     def conf_fields(self) -> dict:
-        """The CCGConfig fields this book is stored in."""
-        return {'rule_sets': [r.serialize() for r in self.sets],
-                'gray_out': {'boxes': list(self.gray_boxes),
+        """The CCGConfig fields this book is stored in; the sets themselves are shared across projects."""
+        return {'gray_out': {'boxes': list(self.gray_boxes),
                              'pair_rules': [r.serialize() for r in self.gray_rules]},
                 'pair_on': {'sets': list(self.on_sets), 'mode': self.on_mode}}
 
     @classmethod
-    def from_conf(cls, conf) -> 'RuleBook':
+    def from_conf(cls, conf, rule_sets: list) -> 'RuleBook':
         gray, on = conf.gray_out or {}, conf.pair_on
-        return cls(tuple(RuleSet.from_dict(r) for r in conf.rule_sets),
+        return cls(tuple(RuleSet.from_dict(r) for r in rule_sets),
                    tuple(gray.get('boxes', cls.gray_boxes)),
                    tuple(DerivedRule(**r) for r in gray.get('pair_rules', ())),
                    tuple(on.get('sets', ())), on.get('mode', cls.on_mode))
@@ -928,8 +927,31 @@ class SelectionDataset(JsonSavable, Autosave):
         return (self.groups.dirty or self.seg_groups.dirty
                 or any(sd.dirty for sd in self.sessions.values()))
 
+    def mirror_groups_into_tags(self) -> None:
+        """Copy the live group memberships onto the buckets that get written out."""
+        for sd in self.sessions.values():
+            if sd._nd_key is None:   # placeholder session with no nd-key → nothing to tag
+                continue
+            sess = str(sd._nd_key.session)
+            if sess not in self._indexed:   # its groups were never read in: empty here is not "untagged"
+                continue
+            for b in sd.selections.values():
+                for p in b.all_pairs:
+                    g = sorted(n for n in self.groups.groups_for_pair(sess, p[0], p[1])
+                               if not is_transient_group(n))
+                    old = b.tags.get(p, {}).get('groups')
+                    if g and old != g:
+                        b.tags.setdefault(p, {})['groups'] = g
+                        b._dirty = True   # an in-place tag edit: the save skips clean buckets
+                    elif not g and old is not None:   # every group removed: drop the key, don't leave the old list
+                        b.tags[p].pop('groups')
+                        if not b.tags[p]:
+                            del b.tags[p]
+                        b._dirty = True
+
     def save(self, path: str = None, **kw):
         """Each session owns its file; the roster indexes whichever ones exist."""
+        self.mirror_groups_into_tags()
         for sd in self.sessions.values():
             if sd.dirty:
                 sd.save()
@@ -998,6 +1020,62 @@ class SelectionDataset(JsonSavable, Autosave):
         store.recombine(book.on_sets, book.on_mode, (n, n), self.seg_overrides(str(key.session), segment))
         store.save()
 
+    def peak_label(self, key: Key, pair: tuple) -> dict | None:
+        """The hand-set peak ``{'center', 'edge'}`` in ms for a pair of ptr *key*, or None."""
+        return self.get_selection_by_session(key).selections[key.ptr()].tags.get(tuple(pair), {}).get('peak')
+
+    def set_peak_label(self, key: Key, pair: tuple, center_ms: float, edge_ms: float) -> None:
+        """Store a hand-set peak with the pair's tags; written by the next save."""
+        bucket = self.get_selection_by_session(key).selections[key.ptr()]
+        bucket.tags.setdefault(tuple(pair), {})['peak'] = {'center': float(center_ms), 'edge': float(edge_ms)}
+        bucket._dirty = True
+
+    def peak_calls(self, key: Key, pair: tuple) -> list:
+        """Hand calls ``[(center_ms, certain)]`` on a pair's fitted peaks."""
+        return [tuple(c) for c in self.get_selection_by_session(key).selections[key.ptr()].tags.get(tuple(pair), {})
+                .get('peak_calls', [])]
+
+    def set_peak_calls(self, key: Key, pair: tuple, calls: list) -> None:
+        """Replace a pair's hand peak calls; written by the next save."""
+        bucket = self.get_selection_by_session(key).selections[key.ptr()]
+        bucket.tags.setdefault(tuple(pair), {})['peak_calls'] = [[float(c), bool(certain)] for c, certain in calls]
+        bucket._dirty = True
+
+    def scope_jobs(self, sessions=(), type_labels=(), segments=('all',), groups=(None,)) -> tuple:
+        """``([(ptr_key, segment, pairs)], [(session, why)])``: the screened pairs of *groups* (None = all) in a scope."""
+        jobs, skipped = [], []
+        for key in self.cd.keys_in_scope(sessions, type_labels):
+            for seg in segments:
+                if seg not in self.cd.available_segments(key):
+                    skipped.append((str(key.session), f"{seg} not computed"))
+                    continue
+                if pairs := sorted({p for g in groups for p in self.pairs_for_group_key(g, key)}):
+                    jobs.append((key, seg, pairs))
+        return jobs, skipped
+
+    def rule_sweep_jobs(self, sets: list, **scope) -> tuple:
+        """``([(ptr_key, segment, plan, pairs, keep)], skipped)``: sweeps that run *sets* over a ``scope_jobs`` scope."""
+        jobs, skipped = self.scope_jobs(**scope)
+        keep = [r.name for r in self.cd.rule_book.later_sets() if r.name not in sets]   # all else is overwritten
+        stale = lambda k, seg: any(f"{n}.passed" in self.rule_results(k, seg).arrays for n in sets)
+        return [(k, seg, plan, pairs, keep) for k, seg, pairs in jobs for plan in (self.rule_plan(k, sets),)
+                if plan or stale(k, seg)], skipped   # uncovered keys run only to clear a picked set's old results
+
+    def run_rule_sweep(self, key: Key, segment: str, plan: list, keep: list) -> RuleResults:
+        """Sweep *plan* over one (ptr key, segment) and store the verdicts."""
+        results, _on = self.cd.sweep_rule_sets(key.change(segment=segment), plan)
+        store = self.rule_results(key, segment)
+        store.set_results(results, keep)
+        self.store_results(key, segment, store)
+        return store
+
+    def apply_rule_sets(self, sets: list, **scope) -> list:
+        """Headless Run rules: sweep *sets* over a ``scope_jobs`` scope; returns what was skipped."""
+        jobs, skipped = self.rule_sweep_jobs(sets, **scope)
+        for key, seg, plan, _pairs, keep in jobs:
+            self.run_rule_sweep(key, seg, plan, keep)
+        return skipped
+
     def apply_on(self) -> None:
         """Every stored segment's on rebuilt from its set verdicts: what Apply on the on page runs."""
         for k in self.cd.ptr:
@@ -1028,11 +1106,13 @@ class SelectionDataset(JsonSavable, Autosave):
                 for sd in self.sessions.values() for k, b in sd.selections.items()}
 
     def get_selection_by_session(self, key: Key) -> SelectionData:
+        """A session's selections; one the plan does not hold comes back detached, so asking about it never makes it a file."""
         nd = key.nd()
         sd = self.sessions.get(nd)
         if sd is None:
             sd = SelectionData(save_dir=self.save_dir, nd_key=nd)
-            self.sessions[nd] = sd
+            if str(nd.session) in self.cd.sessions:
+                self.sessions[nd] = sd
         return sd
 
     def pairs_for_group_key(self, group: str | None, ptr_key: Key) -> set:
@@ -1124,7 +1204,7 @@ class SelectionDataset(JsonSavable, Autosave):
             return
         loaded = {str(k.session): v for k, v in self.sessions.items()}
         for sess in sessions:
-            if sess in self._indexed:
+            if sess in self._indexed or sess not in self.cd.sessions:   # another project's file here is not ours to load
                 continue
             sel = loaded.get(sess)
             if sel is None:

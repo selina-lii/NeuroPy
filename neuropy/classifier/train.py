@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+from sklearn.model_selection import GroupKFold
 
 from neuropy.classifier.dataset import LabeledSet
 from neuropy.classifier.models import (BIAS_BETA, MODELS, BaseModel, RoutedNet,
@@ -43,10 +44,14 @@ def _auc(y: np.ndarray, p: np.ndarray) -> float:
 
 def cross_validate(ls: LabeledSet, model_name: str = 'conv',
                    duration: float = 0.02, n_folds: int = 5, seed: int = 0,
-                   **kw) -> dict:
-    """K-fold over pairs, assigned at random; pooled out-of-sample predictions."""
-    rng = np.random.default_rng(seed)
-    assign = rng.permutation(len(ls.samples)) % n_folds
+                   group_by: str = 'session', **kw) -> dict:
+    """K-fold holding out whole sessions (or rats): pairs of one recording share neurons and noise, so a split over pairs leaks."""
+    groups = np.array([getattr(s, group_by) for s in ls.samples])
+    n_folds = min(n_folds, len(set(groups)))
+    assign = np.empty(len(groups), dtype=int)
+    for k, (_, test) in enumerate(GroupKFold(n_folds, shuffle=True, random_state=seed)
+                                  .split(groups, groups=groups)):
+        assign[test] = k
     ccg, null, Y = ls.X_ccg, ls.X_null, ls.Y
     hi, hi_null = _highres_for(ls, model_name)
     arrays = ls.arrays(MODELS[model_name].uses_highres)
@@ -97,12 +102,16 @@ def _scores_from_hits(Y, P, hits, names) -> dict[str, dict]:
 
 
 def fit_final(ls: LabeledSet, model_name: str = 'conv',
-              duration: float = 0.02, **kw) -> BaseModel:
-    """Train on every labeled pair — the model that ships to the UI."""
+              duration: float = 0.02, cv: dict = None, **kw) -> BaseModel:
+    """Train on every labeled pair — the model that ships to the UI; *cv*'s held-out scores set its cuts."""
     model = MODELS[model_name](ls.label_names, duration=duration, **kw)
     hi, hi_null = _highres_for(ls, model_name)
-    return model.fit(ls.X_ccg, ls.X_null, ls.Y, hi, hi_null,
-                     ls.arrays(MODELS[model_name].uses_highres))
+    model.fit(ls.X_ccg, ls.X_null, ls.Y, hi, hi_null,
+              ls.arrays(MODELS[model_name].uses_highres))
+    if cv is not None:
+        model._calibrate(cv['proba'], cv['Y'])   # in-sample scores overstate every label
+        cv['certified'] = model.certify(cv['proba'], cv['Y'])
+    return model
 
 
 def route_by_score(cv: dict[str, dict], names: list[str],
@@ -144,6 +153,8 @@ def fit_routed(ls: LabeledSet, model_names: list[str], duration: float = 0.02,
     hi, hi_null = next((_highres_for(ls, n) for n in model.subs
                         if MODELS[n].uses_highres), (None, None))
     model.fit(ls.X_ccg, ls.X_null, ls.Y, hi, hi_null, ls.arrays(hi is not None))
+    for name, sub in model.subs.items():
+        sub._calibrate(cv[name]['proba'], cv[name]['Y'])   # in-sample scores overstate every label
     return model, cv
 
 

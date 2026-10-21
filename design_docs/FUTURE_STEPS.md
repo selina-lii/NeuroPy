@@ -88,3 +88,9 @@ Open questions to settle first:
 - Record pair count per unit json.
 - Main-session ccgdata json: same union format?
 - `post.RatJ_Day2.lowres`: legacy unit dir, no json.
+
+## Web front end (decided 2026-10-12, not started)
+- Why: most bugs are UI-logic bugs from hand-synced Qt state (signals/refresh paths); a state-derived front end (React) removes that class and forces a clean backend boundary.
+- Route: expose the headless core (plan.json reproduces the GUI) through a thin Python API; port the stats test first (already frontend/backend split); compare bug rate and speed before porting more.
+- Before or alongside: profile slow interactions; keep disk IO and compute out of render paths (`ccg_for` lazy loads from getters such as `chip_color`); type the Key variants (ptr / segment / pair) so a wrong key fails instead of writing misnamed stores.
+- Hot numeric kernels: numba before C/C++.

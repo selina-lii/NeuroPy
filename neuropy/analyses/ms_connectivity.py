@@ -25,6 +25,7 @@ from neuropy.analyses.utils import (_san_np, Config, AnalysisDataset, JsonSavabl
                                     NpzSavable, HklSavable, Cacheable, SetOp, SessionMemoryCache)
 from neuropy.analyses.neurons_dataset import Key, NeuronsDataset, NeuronsDatasetConfig
 from neuropy.analyses.pair_selection_data import RuleBook, RuleSet, SelectionDataset
+from neuropy.analyses.peak_fit import fit_peaks
 from neuropy.analyses.placefield_data import PlacefieldCurveData, PlacefieldData
 from neuropy.core.nwb_session import NWBDataset
 from neuropy.io.fieldmap import FieldMap
@@ -60,7 +61,7 @@ class CCGConfig(Config):
         'key': ['name', 'resolution', 'bin_size', 'duration', 'conv_window',
                 'conn_types', 'use_acceleration', 'symmetrize_ccg'],
         'derived': ['alpha', 'min_lag', 'max_lag', 'tail_intervals', 'tail_source',
-                    'min_spkcount', 'spkcnt_scope', 'multiple_correction', 'rule_sets', 'gray_out', 'pair_on'],
+                    'min_spkcount', 'spkcnt_scope', 'multiple_correction', 'gray_out', 'pair_on'],
     }
     # the significance parameters: stored together as the rule sets' Defaults, read as attributes
     SIGNIFICANCE_DEFAULTS = ('alpha', 'min_lag', 'max_lag', 'tail_intervals',
@@ -99,7 +100,6 @@ class CCGConfig(Config):
         tail_source: str = 'bins',     # 'bins' | 'conv' | 'jitter'
         min_spkcount=2.5,
         spkcount_scope=12e-3,
-        rule_sets: list = None,        # RuleBook.conf_fields(): rules deciding on/off
         gray_out: dict = None,
         pair_on: dict = None,
         significance_defaults: dict = None,   # overrides the parameters above it names
@@ -138,7 +138,6 @@ class CCGConfig(Config):
         self.spkcnt_scope = spkcount_scope
         for k, v in (significance_defaults or {}).items():
             setattr(self, k, v)
-        self.rule_sets = list(rule_sets or [])
         self.gray_out = dict(gray_out or {})
         self.pair_on = dict(pair_on or {})
         self.use_acceleration = use_acceleration
@@ -203,6 +202,11 @@ class CCGConfig(Config):
         return self if resolution == self.resolution else self.copy(
             bin_size=self.resolutions[resolution], resolution=resolution)
 
+    def floored(self, sampling_rate: float) -> 'CCGConfig':
+        """This conf with bins no finer than one sample: what a session at *sampling_rate* is computed and stored at."""
+        floor = 1.0 / (sampling_rate or np.inf)
+        return self.copy(bin_size=floor) if self.bin_size < floor else self
+
     @property
     def center_bin(self) -> int:
         return int(self.duration / self.bin_size // 2)
@@ -227,13 +231,17 @@ class CCGConfig(Config):
                             f"{self.name}_{self.resolution}")
         return f"{base}_{suffix}" if suffix else base
 
+    def __reduce__(self):
+        return type(self), (), self.__dict__
+
     def __setstate__(self, state: dict) -> None:
         """JSON has no tuples, so conn types come back as lists — they must stay hashable."""
         state = dict(state)
         legacy = {k: state.pop(k) for k in ('aux_tests', 'default_significance_rules', 'rule_groups')
                   if k in state}   # configs from before rule sets
-        if legacy and 'rule_sets' not in state:
+        if legacy and 'gray_out' not in state:
             state.update(RuleBook.from_legacy({**state, **legacy}).conf_fields())
+        state.pop('rule_sets', None)   # shared across projects: data/rule_sets.json
         defaults = state.pop('significance_defaults', {})   # merged: a key the file lacks keeps its default
         for d in (state, defaults):   # the retired built-in screen's I neighbour cut
             d.pop('alpha2', None)
@@ -879,6 +887,7 @@ class CCGDataset(AnalysisDataset, Cacheable):
         self._custom_keys_cache: tuple | None = None
         self._jitter_results: dict = {}   # nd_key -> {(ref, tgt, res_key, seg): jitter tuple}
         self._extend_tails: dict = {}     # (unit dir, norms, tail intervals) -> extend_tail result
+        self._peak_fits: dict = {}        # (ptr key, ref, tgt, segment, baseline method, fit params) -> PeakSet | None
         self.conn_strength_config: ConnStrengthConfig | None = None
         self.conn_strength: dict = {}
         if src_conf is not None:
@@ -889,6 +898,15 @@ class CCGDataset(AnalysisDataset, Cacheable):
     def sessions(self) -> list:
         """The project's constituents, as its plan declares them."""
         return self.header.session_names
+
+    def session_rate(self, key: Key) -> float | None:
+        """A session's sampling rate: its neurons' when loaded, else what the plan declares; None = undeclared."""
+        if self.nd is not None:
+            return self.nd.neurons_for(key).sampling_rate
+        if self.header is None:   # a scoring-only dataset: the plan on disk still names the rate
+            self.header = ProjectConfig(name=self.conf.name)
+            self.header.load()
+        return self.header.sampling_rate_overrides.get(str(key.session), self.header.sampling_rate)
 
     def ccg_for(self, key: Key):
         """Lazy-load ``CCGData`` for ``key`` (segments on dim0)."""
@@ -1221,6 +1239,19 @@ class CCGDataset(AnalysisDataset, Cacheable):
             return cs
         return np.where(on, 1.0, 0.0) if cfg.off_mode == 'binarize' else np.where(on, cs, 0.0)
 
+    def peak_fit_for(self, key, ref: int, tgt: int, segment: str, method: str, params: tuple):
+        """One pair's hi-res peak fit over its *method* baseline in *segment*; *params* follow fit_peaks' bin_s."""
+        k = (key.ptr(), ref, tgt, segment, method, params)
+        if k not in self._peak_fits:
+            hk = key.change(resolution='highres', segment=segment)
+            d = self.ccg_for(hk)
+            i = self.segment_index(hk, segment)
+            bin_s = d.conf.duration / (d.ccg.shape[-1] - 1)
+            ccg = d.ccg[i][ref, tgt]
+            base = ConnectionStrength.baseline(ccg, d.ccg_null[i][ref, tgt], d.conf, method, bin_size_eff=bin_s)
+            self._peak_fits[k] = fit_peaks(ccg, base, bin_s, *params)
+        return self._peak_fits[k]
+
     def _conn_strength_raw(self, key, active_norms, cfg: ConnStrengthConfig) -> np.ndarray:
         data = self.ccg_for(key)
         refs, tgts = data._ref_tgt_grid()
@@ -1275,7 +1306,9 @@ class CCGDataset(AnalysisDataset, Cacheable):
         bundle = hkl.load(path) if os.path.isfile(path) else {}
         for nd, pairs in self._jitter_results.items():
             bundle.setdefault(str(nd), {}).update({'_'.join(str(p) for p in ck): v for ck, v in pairs.items()})
-        hkl.dump({nd: pairs for nd, pairs in bundle.items() if pairs}, path)
+        tmp = path + '.tmp'
+        hkl.dump({nd: pairs for nd, pairs in bundle.items() if pairs}, tmp)
+        os.replace(tmp, path)
         return path
 
     def pair_jitter_path(self) -> str:
@@ -1308,19 +1341,30 @@ class CCGDataset(AnalysisDataset, Cacheable):
 
     @property
     def rule_book(self) -> RuleBook:
-        """The rule sets deciding on/off — stored on conf, so they survive a restart; parsed again only when conf's fields are replaced."""
-        c = self.conf
-        fields = (c.rule_sets, c.gray_out, c.pair_on)
+        """The rule sets deciding on/off — sets shared across projects, gray-out and pair-on on conf; parsed again only when either changes."""
+        c, path = self.conf, self.rule_sets_path
+        mtime = os.path.getmtime(path) if os.path.exists(path) else None
+        fields = (mtime, c.gray_out, c.pair_on)
         memo = self.__dict__.get('_rule_book_memo')
-        if memo is None or any(a is not b for a, b in zip(memo[0], fields)):
-            memo = self._rule_book_memo = (fields, RuleBook.from_conf(c))
+        if memo is None or memo[0][0] != mtime or any(a is not b for a, b in zip(memo[0][1:], fields[1:])):
+            sets = []
+            if mtime is not None:
+                with open(path) as f:
+                    sets = json.load(f)
+            memo = self._rule_book_memo = (fields, RuleBook.from_conf(c, sets))
         return memo[1]
 
     @rule_book.setter
     def rule_book(self, book: RuleBook) -> None:
+        atomic_write_json(self.rule_sets_path, [r.serialize() for r in book.sets])
         for k, v in book.conf_fields().items():
             setattr(self.conf, k, v)
         self.conf.save()
+
+    @property
+    def rule_sets_path(self) -> str:
+        """Beside groups.json: rule sets name tests that mean the same thing in every project."""
+        return os.path.join(self.data_root, 'rule_sets.json')
 
     def keys_in_scope(self, sessions: list = None, type_labels: list = None) -> list:
         """Pointer keys inside a scope; an empty or ``None`` list means no narrowing."""
@@ -1558,9 +1602,7 @@ class CCGDataset(AnalysisDataset, Cacheable):
     def _compute_ccg_data(self, key, neurons, neuron_inds, conf,
                           start_end_times=None) -> 'CCGData':
         """Compute CCG + baseline; result not stored on ``cd``."""
-        floor = 1.0 / (neurons.sampling_rate or np.inf)
-        if conf.bin_size < floor:
-            conf = conf.copy(bin_size=floor)
+        conf = conf.floored(neurons.sampling_rate)
         print(f"[CCGDataset] {key.session} {key.resolution} "
               f"bin={conf.bin_size*1e3:.2f}ms …", flush=True)
         ccg = correlations.spike_correlations(
@@ -1841,7 +1883,7 @@ class CCGDataset(AnalysisDataset, Cacheable):
         loaded = 0
         for sk in keys:
             load_key = sk.change(resolution=resolution)
-            cd = CCGData(key=load_key, conf=self.conf.at(resolution),
+            cd = CCGData(key=load_key, conf=self.conf.at(resolution).floored(self.session_rate(sk)),
                          ccg=None, ccg_null=None, pval=None, qval=None,
                          root=self.save_path)
             if not is_complete(cd.save_path()):       # a torn unit recomputes, never loads

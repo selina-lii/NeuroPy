@@ -155,7 +155,8 @@ class Neurons(DataWriter):
             waveforms_amplitude=waveforms_amplitude,
             peak_channels=peak_channels,
             shank_ids=shank_ids,
-            metadata=self.metadata,
+            metadata=self.metadata and {k: (v[i] if k != 'intervals' and isinstance(v, np.ndarray) and len(v) == self.n_neurons else v)
+                                        for k, v in self.metadata.items()},   # intervals are the session's, not a neuron's
             tags={name: labels[i] for name, labels in self.tags.items()},
             tag_values={name: vals[i] for name, vals in self.tag_values.items()},
         )

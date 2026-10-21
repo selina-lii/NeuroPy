@@ -10,7 +10,7 @@ from pyqtgraph.Qt.QtWidgets import (
     QApplication,
     QWidget, QVBoxLayout, QHBoxLayout, QSplitter,
     QScrollArea, QFrame, QLabel, QPushButton, QCheckBox,
-    QRadioButton, QButtonGroup, QSpinBox,
+    QRadioButton, QButtonGroup, QSpinBox, QDoubleSpinBox,
     QComboBox, QLineEdit, QSizePolicy, QMenu, QGridLayout,
     QToolButton, QSlider, QGroupBox, QFileDialog, QMessageBox,
 )
@@ -18,6 +18,8 @@ from pyqtgraph.Qt.QtGui import QAction, QActionGroup
 from neuropy.analyses.ccg_transforms import Rules, NormalizeBy, CCGNorm, ConnectionStrength
 from neuropy.analyses.pair_selection_data import RuleResults
 from neuropy.analyses.jitter import compute_jbsi, JitterConfig
+from neuropy.analyses.peak_cs import FIT_SOURCES, norm_scale, pair_peak_cs, peak_cs, peak_windows
+from neuropy.analyses.peak_fit import fit_peaks, fit_peak_at
 from neuropy.analyses import correlations
 from neuropy.analyses.ms_connectivity import (Key, EranConv, _multiple_correction,
                                               _nan_to_none)
@@ -35,6 +37,9 @@ from neuropy.ui.utils import (chip_button, CycleButton, FlowLayout, CollapsibleS
                               has_primary_modifier, small_font_pt, RangeListWidget,
                               widget_row, radio_group, set_checked_quietly,
                               apply_plot_chrome, plot_pen, prompt_name, ShowDeferral)
+
+PEAK_FIT_NONE = object()   # asked for, but the bins are too coarse or nothing fit
+TWO_PEAK_LABELS = frozenset({'2peakms', 'rhy_2peak', '__special_2 peak high precision'})   # tags that start the fit at two peaks
 
 if TYPE_CHECKING:
     from neuropy.ui.app_state import AppState
@@ -394,7 +399,7 @@ class CorrelogramSection(CollapsibleSection):
         self.body_layout.addLayout(self._scale_row())
         self.body_layout.addLayout(self._extend_rows_box())
         for btn in (self.ccg_btn, self.baseline_btn, self.ref_btn, self.tgt_btn,
-                    self.ref_wf_btn, self.autoscale_btn):
+                    self.ref_wf_btn, self.peak_fit_btn, self.peak_label_btn, self.peak_call_btn, self.autoscale_btn):
             btn.clicked.connect(self.style_changed)
 
     def _scale_entry(self) -> 'SliderWithInput':
@@ -409,9 +414,15 @@ class CorrelogramSection(CollapsibleSection):
         self.ref_btn = CycleButton("ref", start_hidden=True)
         self.tgt_btn = CycleButton("tgt", start_hidden=True)
         self.ref_wf_btn = chip_button("ref waveform", checkable=True)
+        self.peak_fit_btn = chip_button("peak fit", checkable=True)
+        self.peak_fit_btn.setToolTip("Fit the peak over its baseline: latency and FWHM")
+        self.peak_label_btn = chip_button("label peak", checkable=True)
+        self.peak_label_btn.setToolTip("Click the peak's centre, then its edge: a template is fitted to your marks")
+        self.peak_call_btn = chip_button("mark peaks", checkable=True)
+        self.peak_call_btn.setToolTip("Click inside a fitted peak to cycle it: auto → certain → uncertain → auto")
         return widget_row(self.ccg_btn, self.baseline_btn, None,
                           "Show ACG", self.ref_btn, self.tgt_btn, None,
-                          self.ref_wf_btn)
+                          self.ref_wf_btn, self.peak_fit_btn, self.peak_label_btn, self.peak_call_btn)
 
     def _scale_row(self) -> QHBoxLayout:
         self.autoscale_btn = chip_button("Autoscale", checkable=True)
@@ -534,7 +545,13 @@ class BaselineCSSection(CollapsibleSection):
 
     def _on_display_changed(self, _=None):
         """Mirror nav: chips and the lag windows conf owns."""
+        set_checked_quietly(self._cs_over_rbs[self.nav.cs_peak_mode], True)
+        for w, v in ((self.fit_source_combo, self.nav.cs_fit_source), (self.flat_spin, self.nav.cs_flat * 100)):
+            w.blockSignals(True)
+            (w.setCurrentText if w is self.fit_source_combo else w.setValue)(v)
+            w.blockSignals(False)
         for btn, flag in ((self.nonneg_btn, 'cs_nonneg'), (self.offzero_btn, 'cs_offzero'),
+                          (self.uncertain_zero_btn, 'cs_uncertain_zero'),
                           (self.p_btn, 'show_p'),
                           (self.pc_btn, 'show_pc'),
                           (self.test_window_btn, 'show_test_window'),
@@ -544,7 +561,15 @@ class BaselineCSSection(CollapsibleSection):
         self.tail_extend_combo.setCurrentText(self.nav.cs_tail_extend or 'native')
         self.tail_extend_combo.blockSignals(False)
         conf = self.nav.cd.conf
-        for box, sec in ((self.win_start, conf.min_lag), (self.win_end, conf.max_lag)):
+        for spin, value in ((self.peak_max_spin, self.nav.peak_max), (self.peak_tolerance_spin, self.nav.peak_tolerance)):
+            spin.blockSignals(True)
+            spin.setValue(value)
+            spin.blockSignals(False)
+        self.peak_loss_combo.blockSignals(True)
+        self.peak_loss_combo.setCurrentText(self.nav.peak_loss)
+        self.peak_loss_combo.blockSignals(False)
+        for box, sec in ((self.win_start, conf.min_lag), (self.win_end, conf.max_lag),
+                         (self.mono_start, self.nav.peak_mono_window[0]), (self.mono_end, self.nav.peak_mono_window[1])):
             if not box.input.hasFocus():       # never fight the field being typed in
                 box.input.setText(f"{sec * 1000:g}")
 
@@ -566,9 +591,51 @@ class BaselineCSSection(CollapsibleSection):
         self.win_end = MetricInput("–", ("ms",), default="3", input_width=44).pack()
         for box in (self.win_start, self.win_end):
             box.input.editingFinished.connect(self._on_window_input)
-        layout.addLayout(widget_row(self.cs_show_check, "Measure:",
-                                    *metric_rbs.values(), None,
-                                    self.win_start, self.win_end))
+        layout.addLayout(widget_row(self.cs_show_check, "Measure:", *metric_rbs.values()))
+        self._cs_over_group, self._cs_over_rbs = radio_group(
+            [('off', ''), ('fwhm', 'peak FWHM'), ('fitted area', 'peak area (fit)'), ('signed', 'peak, signed')],
+            selected='off', parent=self, on_click=self._on_cs_over_radio)
+        for mode, tip in (('fwhm', "The data's excess over the fitted peak's half-maximum width"),
+                          ('fitted area', "The fitted curve's area over the baseline, across the whole peak (out to the flat cutoff)"),
+                          ('signed', "The data's excess across the whole peak, below-baseline bins counted negative; "
+                                     "every pair counts as connected: no off → 0, no uncertain → 0")):
+            self._cs_over_rbs[mode].setToolTip(tip + ". A pair with no mono peak uses the window.")
+        self.fit_source_combo = QComboBox()
+        self.fit_source_combo.addItems(list(FIT_SOURCES))
+        self.fit_source_combo.setToolTip("Which fit sets each pair's peak window: one fit of the whole recording, "
+                                         "so the window stays put across segments, or each segment's own fit")
+        self.fit_source_combo.textActivated.connect(lambda v: self.nav.set_display_value('cs_fit_source', v))
+        self.flat_spin = QDoubleSpinBox()
+        self.flat_spin.setRange(0.1, 50.0)
+        self.flat_spin.setSuffix(' % flat')
+        self.flat_spin.setToolTip("The whole peak ends where the fit falls below this share of its height")
+        self.flat_spin.valueChanged.connect(lambda v: self.nav.set_display_value('cs_flat', v / 100))
+        self.uncertain_zero_btn = chip_button("uncertain → 0", checkable=True)
+        self.uncertain_zero_btn.setToolTip("Over the peak fit, an uncertain fit or no fit counts as 0")
+        self.uncertain_zero_btn.toggled.connect(lambda on: self.nav.set_display_flag('cs_uncertain_zero', on))
+        layout.addLayout(widget_row("Over:", self._cs_over_rbs['off'], self.win_start, self.win_end,
+                                    self._cs_over_rbs['fwhm'], self._cs_over_rbs['fitted area'], self._cs_over_rbs['signed'],
+                                    self.uncertain_zero_btn))
+        layout.addLayout(widget_row("Peak window from:", self.fit_source_combo, self.flat_spin))
+        self.mono_start = MetricInput("Peak fit: mono", ("ms",), default="1", input_width=44).pack()
+        self.mono_end = MetricInput("–", ("ms",), default="6", input_width=44).pack()
+        for box in (self.mono_start, self.mono_end):
+            box.input.editingFinished.connect(self._on_mono_window_input)
+        self.peak_max_spin = QSpinBox()
+        self.peak_max_spin.setRange(1, 3)
+        self.peak_max_spin.valueChanged.connect(lambda v: self.nav.set_display_value('peak_max', v))
+        self.peak_tolerance_spin = QDoubleSpinBox()
+        self.peak_tolerance_spin.setRange(0.25, 4.0)
+        self.peak_tolerance_spin.setSingleStep(0.25)
+        self.peak_tolerance_spin.setToolTip("Above 1 loosens what counts as a confident peak and admits extra peaks more easily")
+        self.peak_tolerance_spin.valueChanged.connect(lambda v: self.nav.set_display_value('peak_tolerance', v))
+        self.peak_loss_combo = QComboBox()
+        self.peak_loss_combo.addItems(['gaussian', 'poisson'])
+        self.peak_loss_combo.setToolTip("gaussian: least squares on the excess, weighted by the baseline; "
+                                        "poisson: likelihood of the raw counts under baseline + peaks")
+        self.peak_loss_combo.textActivated.connect(self._on_peak_loss_combo)
+        layout.addLayout(widget_row(self.mono_start, self.mono_end, "max peaks:", self.peak_max_spin,
+                                    "tolerance:", self.peak_tolerance_spin, "fit:", self.peak_loss_combo))
 
         self._cs_label = QLabel("CS: —|—")
         self.nonneg_btn = chip_button("non-negative", checkable=True)
@@ -625,11 +692,21 @@ class BaselineCSSection(CollapsibleSection):
 
         self._update_pval_row_visibility('conv')
 
+    def _on_mono_window_input(self):
+        self.nav.set_display_value('peak_mono_window', [float(self.mono_start.input.text()) / 1e3,
+                                                        float(self.mono_end.input.text()) / 1e3])
+
+    def _on_cs_over_radio(self, btn):
+        self.nav.set_display_value('cs_peak_mode', next(m for m, b in self._cs_over_rbs.items() if b is btn))
+
     def _on_tail_input(self):
         """Store the typed tail intervals on the config, then redraw everything reading them."""
         self.nav.cd.set_tail_window(self._tail_ranges.intervals,
                                     self.tail_source_combo.currentText())
         self.nav.display_changed.emit(None)
+
+    def _on_peak_loss_combo(self, loss: str) -> None:
+        self.nav.set_display_value('peak_loss', loss)
 
     def _on_tail_extend_combo(self, text: str):
         """Point the tailed baseline at an extend, then say where it cannot reach."""
@@ -1088,6 +1165,8 @@ class DisplayToggles:
     show_test_window: bool
     show_tail_window: bool
     show_ref_waveform: bool
+    show_peak_fit: bool
+    label_peak: bool
     wf_y_pad: float
     wf_y_span: float
     wf_flip: bool
@@ -1109,6 +1188,8 @@ class DisplayToggles:
             jitter_p=jit.p_btn.isChecked(),
             acg_match_ccg=cor.autoscale_btn.isChecked(),
             show_ref_waveform=cor.ref_wf_btn.isChecked(),
+            show_peak_fit=cor.peak_fit_btn.isChecked(),
+            label_peak=cor.peak_label_btn.isChecked(),
             wf_y_pad=cor.wf_pad_slider.value,
             wf_y_span=cor.wf_span_slider.value,
             wf_flip=cor.wf_flip_btn.isChecked(),
@@ -1247,6 +1328,10 @@ class CCGContextBuilder:
         if nav.cs_offzero and not nav.sd.on_grid(nav.pair_ptr_key, key.segment)[ref, tgt]:
             return 0.0
         level = CCGContextBuilder._extend_tail_level(nav, key, ref, tgt)
+        if nav.cs_peak_mode != 'off':   # the same measure the stats test runs
+            return pair_peak_cs(nav.cd, nav.sd, nav.pair_ptr_key, key, ref, tgt, nav, nav.active_norms, nav.neurons,
+                                CCGContextBuilder._time_hours_for_seg(nav, seg_idx),
+                                baseline=None if level is None else np.full(len(ccg_raw), level))[0]
         return ConnectionStrength.conn_strength(
             ccg_raw, null_raw, ref, tgt, nav.cd.ccg_for(key).conf,
             metric=metric, method=method, active_norms=nav.active_norms,
@@ -1419,7 +1504,9 @@ class CCGContextBuilder:
         cache_key = (str(view), seg_label, extend_ms, extend_bin_ms, nav.active_extend,
                      frozenset(nav.active_norms), nav.key.excitability, self.toggles,
                      nav.baseline_method, tuple(nav.cd.conf.tail_intervals),
-                     nav.cd.conf.tail_source, nav.cs_overlay_active)
+                     nav.cd.conf.tail_source, nav.cs_overlay_active, nav.cs_peak_mode, nav.cs_fit_source, nav.cs_flat,
+                     nav.cs_uncertain_zero, tuple(nav.peak_mono_window), nav.peak_max, nav.peak_tolerance, nav.peak_loss,
+                     tuple(nav.sd.peak_calls(nav.pair_ptr_key, (ref, tgt))))
         hit = self.deps.extend_cache.get(cache_key)
         if hit is not None:
             return hit
@@ -1452,13 +1539,14 @@ class CCGContextBuilder:
 
     # ── the shared tail ────────────────────────────────────────────────
 
-    def _cs_at(self, ccg, baseline, conf, bin_size_eff) -> float | None:
-        """CS over the test window, in bins of *this* view — extend views rebin it."""
+    def _cs_at(self, ccg, baseline, conf, bin_size_eff, windows) -> float | None:
+        """CS summed over *windows* (seconds), in bins of *this* view — extend views rebin it."""
         if baseline is None or not len(ccg):
             return None
-        return ConnectionStrength.conn_strength(
-            ccg, None, 0, 0, conf, baseline=baseline, bin_size_eff=bin_size_eff,
+        return sum(ConnectionStrength.conn_strength(
+            ccg, None, 0, 0, conf, baseline=baseline, bin_size_eff=bin_size_eff, lo=lo, hi=hi,
             excitability=self.nav.key.excitability)
+            for lo, hi in (lag_window_bins(*w, bin_size_eff, center_bin=len(ccg) // 2) for w in windows))
 
     def _finish(self, src: CCGSource, ref: int, tgt: int, *,
                 seg_display, sess_label, jitter, show_test_window, cs_overlay,
@@ -1478,7 +1566,9 @@ class CCGContextBuilder:
             baseline, pval, pval_corrected = src.baseline, src.pval, src.pval_corrected
 
         # only conv reuses the fit above; other methods fit themselves in the dispatcher
-        baseline = (baseline if tg.baseline.show
+        fit_on = tg.show_peak_fit
+        peaks_on = fit_on or tg.label_peak or self.nav.cs_peak_mode != 'off'   # a peak-mode CS needs the baseline
+        baseline = (baseline if (tg.baseline.show or peaks_on)
                     and self.nav.baseline_method == 'conv' else None)
         pval = pval if tg.show_pval else None
         pval_corrected = pval_corrected if tg.show_pval_corrected else None
@@ -1486,17 +1576,35 @@ class CCGContextBuilder:
         acg_tgt = src.acg_tgt if tg.acg_tgt.show else None
 
         jitter = self._normalize_jitter(src, ccg, jitter, ref, tgt)
+        raw_ccg = ccg
         ccg, baseline = self._normalize(src, ccg, baseline, ref, tgt)
         acg_ref = self._normalize_acg(src, acg_ref, ref)
         acg_tgt = self._normalize_acg(src, acg_tgt, tgt)
 
         nt_ref, nt_tgt, sh_ref, sh_tgt = self._neuron_meta(src.neurons, ref, tgt)
+        label = self.nav.sd.peak_label(self.nav.pair_ptr_key, (ref, tgt)) if peaks_on else None
         bin_size_eff = (src.duration / (len(ccg) - 1) if len(ccg) > 1
                         else src.bin_size)
-        if tg.baseline.show or cs_overlay:
+        if tg.baseline.show or cs_overlay or peaks_on:
             baseline = (np.full(len(ccg), src.tail_level) if src.tail_level is not None
                         else ConnectionStrength.baseline(ccg, baseline, src.conf, self.nav.baseline_method,
                                                          bin_size_eff=bin_size_eff))
+        nav = self.nav
+        hinted = bool(TWO_PEAK_LABELS & nav.groups.groups_for_member(nav.key_for_pair(nav.current_pair)))
+        fit = (fit_peaks(ccg, baseline, bin_size_eff, tuple(nav.peak_mono_window), nav.peak_max, nav.peak_tolerance,
+                         min_peaks=min(1 + hinted, nav.peak_max), loss=nav.peak_loss) or PEAK_FIT_NONE) if fit_on else None
+        if fit is not None and fit is not PEAK_FIT_NONE:
+            fit = fit.with_calls(nav.sd.peak_calls(nav.pair_ptr_key, (ref, tgt)))
+        # CS reads the same per-pair fit the stats test does: hi-res, from the chosen fit source
+        cs_fit = (nav.cd.peak_fit_for(nav.pair_ptr_key, ref, tgt, 'all' if nav.cs_fit_source == 'whole recording' else nav.current_segment,
+                                      nav.baseline_method, (tuple(nav.peak_mono_window), nav.peak_max, nav.peak_tolerance, 1, nav.peak_loss))
+                  if nav.cs_peak_mode != 'off' else None)
+        cs_fit = cs_fit and cs_fit.with_calls(nav.sd.peak_calls(nav.pair_ptr_key, (ref, tgt)))
+        cs_own = (nav.cd.peak_fit_for(nav.pair_ptr_key, ref, tgt, nav.current_segment, nav.baseline_method,
+                                      (tuple(nav.peak_mono_window), nav.peak_max, nav.peak_tolerance, 1, nav.peak_loss))
+                  if nav.cs_peak_mode == 'fitted area' else None)
+        cs_windows = (peak_windows(cs_fit, nav.cs_peak_mode, nav.cs_flat, nav.cs_uncertain_zero)
+                      or [(src.conf.min_lag, src.conf.max_lag)])
         return RenderContext(
             ccg=ccg, bin_size_eff=bin_size_eff, window_size_eff=src.duration,
             alpha=self.nav.active_sig_threshold, seg_id_display=seg_display,
@@ -1513,14 +1621,18 @@ class CCGContextBuilder:
             acg_ref=acg_ref, acg_tgt=acg_tgt,
             wf_peak_ms=wf_ms, wf_peak_amp=wf_amp,
             cs_baseline_arg=baseline if (baseline is not None and cs_overlay) else None,
-            cs_value=self._cs_at(ccg, baseline, src.conf, bin_size_eff),
+            cs_value=(self._cs_at(ccg, baseline, src.conf, bin_size_eff, cs_windows) if nav.cs_peak_mode == 'off' or baseline is None
+                      else peak_cs(ccg, baseline, bin_size_eff, cs_fit, nav.cs_peak_mode, nav.cs_flat,
+                                   test_window=(src.conf.min_lag, src.conf.max_lag), excitability=nav.key.excitability,
+                                   uncertain_zero=nav.cs_uncertain_zero, area_fit=cs_own,
+                                   area_scale=norm_scale(raw_ccg, self._normalize(src, raw_ccg, None, ref, tgt)[0]))[0]),
             norm_info=None,
             wf_y_pad=tg.wf_y_pad, wf_y_span=tg.wf_y_span, wf_flip=tg.wf_flip,
             extend_on=extend_on,
             cs_annotation_lines=cs_annotation_lines or [],
             min_lag_plot=src.conf.min_lag if show_test_window else None,
             max_lag_plot=src.conf.max_lag if show_test_window else None,
-            cs_window=(src.conf.min_lag, src.conf.max_lag),
+            cs_windows=cs_windows,
             tail_plot=(src.conf.tail_intervals if self.toggles.show_tail_window else None),
             neuron_type=(nt_ref, nt_tgt) if (nt_ref or nt_tgt) else None,
             shank_ids=(sh_ref, sh_tgt) if sh_ref is not None else None,
@@ -1534,6 +1646,10 @@ class CCGContextBuilder:
             ylim=ylim_override or self._ylim(ccg, baseline),
             is_significant_pair=is_significant,
             base_window_ms=base_window_ms,
+            peak_fit=fit if tg.show_peak_fit else None,
+            peak_label=label,
+            peak_template=(fit_peak_at(ccg, baseline, bin_size_eff, label['center'], label['edge'])
+                           if label is not None else None),
         )
 
     def _deconvolve(self, src: CCGSource, ref: int, tgt: int) -> np.ndarray:
@@ -1641,6 +1757,7 @@ class CCGPlotWidget(QWidget):
     """CCG plot: bars, baseline, ACGs, test window and p-values, one _draw_ per layer."""
 
     context_menu_requested = Signal(object)   # QPoint
+    lag_clicked = Signal(int, float)   # subplot slot, lag in ms
 
     _MIN_PLOT_H = 200
 
@@ -1814,7 +1931,10 @@ class CCGPlotWidget(QWidget):
             self.context_menu_requested.emit(event.screenPos().toPoint())
             return
         if event.button() == Qt.MouseButton.LeftButton:
-            self._show_bin_readout(self._time_at(i, event.scenePos()))
+            t_ms = self._time_at(i, event.scenePos())
+            self._show_bin_readout(t_ms)
+            if t_ms is not None:
+                self.lag_clicked.emit(i, t_ms)
 
     def _time_at(self, slot: int, scene_pos) -> float | None:
         """Lag in ms under a point in subplot *slot*'s own scene, or None if off the axes."""
@@ -1910,6 +2030,8 @@ class CCGPlotWidget(QWidget):
 
         self._draw_ccg(p, ctx, ccg, geom)
         self._draw_baseline(p, ctx, geom)
+        self._draw_peak_fit(p, ctx)
+        self._draw_peak_template(p, ctx)
         self._draw_connection_strength(p, ctx, ccg, geom)
         self._draw_test_window(p, ctx, geom)
         self._draw_tail_window(p, ctx, geom)
@@ -1947,6 +2069,61 @@ class CCGPlotWidget(QWidget):
                                      '#cc6666' if ctx.dark_mode else '#e88', ctx.line_baseline)
 
     @staticmethod
+    def _draw_peak_fit(p, ctx) -> None:
+        """The fitted CCG as a curve, its peak marked and labelled with latency and FWHM."""
+        fit = ctx.peak_fit
+        if fit is None:
+            return
+        color = '#ffb347' if ctx.dark_mode else '#d2691e'
+        if fit is PEAK_FIT_NONE:
+            CCGPlotWidget._corner_text(p, ctx, "peak fit: no peak fits here (hi-res bins needed)", color, 0)
+            return
+        lo, hi = (pg.PlotDataItem(fit.lags, b, pen=None) for b in fit.band)
+        p.addItem(pg.FillBetweenItem(lo, hi, brush=pg.mkBrush(color + '44')))
+        p.addItem(pg.PlotDataItem(fit.lags, fit.curve, pen=pg.mkPen(color, width=2)))
+        for peak in fit.peaks:   # mono peaks solid, the rest dashed
+            style = Qt.PenStyle.SolidLine if fit.is_mono(peak) else Qt.PenStyle.DashLine
+            if len(fit.peaks) > 1:
+                p.addItem(pg.PlotDataItem(fit.lags, peak.curve, pen=pg.mkPen(color, width=1, style=style)))
+            pen = (pg.mkPen('#2e8b57' if peak.confident else '#c0392b', width=2) if peak.called
+                   else pg.mkPen(color, style=Qt.PenStyle.DotLine))
+            p.addItem(pg.InfiniteLine(peak.center, angle=90, pen=pen))
+        CCGPlotWidget._corner_text(p, ctx, fit.label, color, 0)
+
+    @staticmethod
+    def _draw_peak_template(p, ctx) -> None:
+        """The hand-set centre and edge, with the template fitted to them."""
+        mark = ctx.peak_label
+        if mark is None:
+            return
+        color = '#7ddc7d' if ctx.dark_mode else '#2e8b57'
+        half = abs(mark['edge'] - mark['center'])
+        p.addItem(pg.InfiniteLine(mark['center'], angle=90, pen=pg.mkPen(color, width=2)))
+        for x in (mark['center'] - half, mark['center'] + half):
+            p.addItem(pg.InfiniteLine(x, angle=90, pen=pg.mkPen(color, style=Qt.PenStyle.DashLine)))
+        fit = ctx.peak_template
+        text = f"label {mark['center']:.2f} ms ±{half:.2f}"
+        if fit is not None:
+            p.addItem(pg.PlotDataItem(fit.lags, fit.curve, pen=pg.mkPen(color, width=2)))
+            text += f"  template FWHM {fit.peaks[0].fwhm:.2f} ms"
+        above = ctx.peak_fit.label.count('\n') + 1 if ctx.peak_fit not in (None, PEAK_FIT_NONE) else 1
+        CCGPlotWidget._corner_text(p, ctx, text, color, above)
+
+    @staticmethod
+    def _corner_text(p, ctx, text: str, color: str, line: int) -> None:
+        """One readout line in the plot's top-left corner; *line* stacks them so fit and label never overlap."""
+        item = pg.TextItem(text, color=color, anchor=(0, -line))
+        item.setPos(-ctx.window_size_eff * 500.0, float(np.max(ctx.ccg)))
+        p.addItem(item)
+
+    def ctx_at(self, slot: int) -> 'RenderContext | None':
+        return self._subplots[slot].ctx
+
+    def mark_lag(self, slot: int, t_ms: float) -> None:
+        """A provisional line at a clicked lag; the next render replaces it."""
+        self._subplots[slot].plot.addItem(pg.InfiniteLine(t_ms, angle=90, pen=pg.mkPen('#2e8b57', width=2)))
+
+    @staticmethod
     def _draw_null(p, geom: 'LagAxis', values, color: str, line: bool) -> None:
         """A baseline-like trace: dashed step line, or translucent bars."""
         null = np.asarray(values, dtype=float)
@@ -1961,13 +2138,12 @@ class CCGPlotWidget(QWidget):
     @staticmethod
     def _draw_connection_strength(p, ctx, ccg, geom: 'LagAxis') -> None:
         """Shade the CCG's excess over its baseline inside the test window."""
-        if ctx.cs_baseline_arg is None or ctx.cs_window is None:
+        if ctx.cs_baseline_arg is None or ctx.cs_windows is None:
             return
         baseline = np.asarray(ctx.cs_baseline_arg, dtype=float)
         if len(baseline) != len(ccg):
             return
-        mask = test_window_bin_mask(geom.centers, ctx.cs_window[0],
-                                    ctx.cs_window[1], geom.bin_ms)
+        mask = np.any([test_window_bin_mask(geom.centers, lo, hi, geom.bin_ms) for lo, hi in ctx.cs_windows], axis=0)
         bottoms = baseline[mask]
         color = '#3ecf6e' if ctx.dark_mode else '#1a6b2e'
         p.addItem(pg.BarGraphItem(x=geom.centers[mask],
@@ -2192,6 +2368,43 @@ class CorrelogramPanel(QWidget):
         self._connect_nav()
         self._connect_sections()
 
+    def _on_plot_lag_click(self, slot: int, t_ms: float) -> None:
+        """In label mode: the first click sets the peak's centre, the second its edge, then the pair is saved."""
+        if self.nav.current_pair is None:
+            return
+        if self.corr_section.peak_call_btn.isChecked():
+            self._call_peak(slot, t_ms)
+            return
+        if not self.corr_section.peak_label_btn.isChecked():
+            return
+        if self._peak_center is None:
+            self._peak_center = t_ms
+            self.plot_widget.mark_lag(slot, t_ms)
+            return
+        nav = self.nav
+        ref, tgt, _key = CCGContextBuilder._resolve_pair(nav)   # all-session rows carry their own session
+        nav.sd.set_peak_label(nav.pair_ptr_key, (ref, tgt), self._peak_center, t_ms)
+        self._peak_center = None
+        nav.root.pairs_view.save_quietly()
+        self.request_render()
+
+    def _call_peak(self, slot: int, t_ms: float) -> None:
+        """Cycle the clicked fitted peak auto → certain → uncertain → auto, then save the pair."""
+        fit = self.plot_widget.ctx_at(slot).peak_fit
+        peak = fit.peak_at(t_ms) if fit is not None and fit is not PEAK_FIT_NONE else None
+        if peak is None:
+            return
+        nav = self.nav
+        ref, tgt, _key = CCGContextBuilder._resolve_pair(nav)
+        calls = [c for c in nav.sd.peak_calls(nav.pair_ptr_key, (ref, tgt)) if fit.peak_at(c[0]) is not peak]
+        if not peak.called:
+            calls.append((peak.center, True))
+        elif peak.confident:
+            calls.append((peak.center, False))
+        nav.sd.set_peak_calls(nav.pair_ptr_key, (ref, tgt), calls)
+        nav.root.pairs_view.save_quietly()
+        self.request_render()
+
     def refresh_font(self):
         self.seg_bar.refresh_font()
         self.cs_section.refresh_font()
@@ -2219,6 +2432,8 @@ class CorrelogramPanel(QWidget):
         root.addWidget(splitter, stretch=1)
 
         self.plot_widget.context_menu_requested.connect(self._show_context_menu)
+        self.plot_widget.lag_clicked.connect(self._on_plot_lag_click)
+        self._peak_center: float | None = None   # first click of a peak label, awaiting its edge
 
     def _build_plot_area(self) -> QSplitter:
         """CCG plot beside the waveform panel, which starts hidden."""

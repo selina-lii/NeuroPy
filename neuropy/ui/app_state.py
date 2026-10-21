@@ -20,7 +20,7 @@ from neuropy.analyses.neurons_dataset import Key
 from neuropy.analyses.pair_selection_data import _SelectionData
 from neuropy.analyses.utils import _compact_json_str, JsonSavable, combo_header, is_derived_group
 from neuropy.analyses.view_spec import NEURON_VIEW, PAIR_VIEW, NeuronView, PairView, ViewSpec
-from neuropy.ui.ui_common import is_special_group
+from neuropy.ui.ui_common import cell_areas, is_special_group
 from neuropy.ui.pair_selection_panel import SelectionDataset
 from neuropy.ui.utils import Tunable
 from neuropy.utils.data_storage_util import atomic_write_json
@@ -84,7 +84,7 @@ class NavField:
 @dataclass
 class DisplayConfig(JsonSavable):
     """What the CCG panel shows and the stats backend computes from."""
-    _FLAGS = ('cs_nonneg', 'cs_offzero', 'show_test_window', 'show_tail_window', 'show_p', 'show_pc')
+    _FLAGS = ('cs_nonneg', 'cs_offzero', 'cs_uncertain_zero', 'show_test_window', 'show_tail_window', 'show_p', 'show_pc')
 
     norms: list = field(default_factory=list)
     same_scale_mode: str | None = None
@@ -95,6 +95,14 @@ class DisplayConfig(JsonSavable):
     tail_source: str = 'bins'
     cs_nonneg: bool = False
     cs_offzero: bool = False
+    cs_peak_mode: str = 'off'   # see peak_cs.PEAK_MODES: what of the pair's fitted peak CS is measured over
+    cs_fit_source: str = 'whole recording'   # the fit that sets the peak window: one per pair, or each segment's own
+    cs_flat: float = 0.01   # the whole peak ends where the fit falls below this fraction of its height
+    cs_uncertain_zero: bool = False
+    peak_mono_window: list = field(default_factory=lambda: [1e-3, 6e-3])
+    peak_max: int = 3
+    peak_tolerance: float = 1.0
+    peak_loss: str = 'gaussian'   # 'poisson' fits the raw counts by likelihood
     cs_tail_extend: str = ''   # extend set the tailed baseline reads; '' = the native window
     show_test_window: bool = True
     show_tail_window: bool = False
@@ -103,6 +111,8 @@ class DisplayConfig(JsonSavable):
 
     def __setstate__(self, state: dict) -> None:
         super().__setstate__(state)
+        if vars(self).pop('cs_peak_fit', False):   # the one peak mode there was: the half-max width
+            self.cs_peak_mode = 'fwhm'
         if self.tail_window and not isinstance(self.tail_window[0], (list, tuple)):
             begin, end = self.tail_window   # a flat pair meant the flanks outside it
             self.tail_window = [[None, begin], [end, None]]
@@ -149,6 +159,14 @@ class AppState(QObject):
     cs_overlay_active    = NavField("cs_overlay_active", coerce=bool)
     cs_nonneg            = NavField("cs_nonneg", coerce=bool, on_display="cs_nonneg")
     cs_offzero           = NavField("cs_offzero", coerce=bool, on_display="cs_offzero")
+    cs_peak_mode         = NavField("cs_peak_mode", on_display="cs_peak_mode")
+    cs_fit_source        = NavField("cs_fit_source", on_display="cs_fit_source")
+    cs_flat              = NavField("cs_flat", coerce=float, on_display="cs_flat")
+    cs_uncertain_zero    = NavField("cs_uncertain_zero", coerce=bool, on_display="cs_uncertain_zero")
+    peak_mono_window     = NavField("peak_mono_window", coerce=list, on_display="peak_mono_window")
+    peak_max             = NavField("peak_max", coerce=int, on_display="peak_max")
+    peak_tolerance       = NavField("peak_tolerance", coerce=float, on_display="peak_tolerance")
+    peak_loss            = NavField("peak_loss", on_display="peak_loss")
     cs_tail_extend       = NavField("cs_tail_extend", on_display="cs_tail_extend")
     show_test_window     = NavField("show_test_window", coerce=bool, on_display="show_test_window")
     show_tail_window     = NavField("show_tail_window", coerce=bool, on_display="show_tail_window")
@@ -193,6 +211,7 @@ class AppState(QObject):
         self.slideshow = False        # a pair list is auto-playing: draw only the CCG and baseline
         self.show_all_pairs = False   # Available lists every pair of the conn type, not just pointer pairs
         self.bookmarked_pairs: set = set()
+        self.region_filter: tuple = (None, None)   # (ref area, tgt area); None passes either
         self.any_expanded_group_tags: set = set()
 
     @property
@@ -382,6 +401,9 @@ class AppState(QObject):
 
     def set_display_flag(self, name: str, value: bool):
         getattr(type(self), name).set(self, bool(value), self.display_changed)
+
+    def set_display_value(self, name: str, value):
+        getattr(type(self), name).set(self, value, self.display_changed)
 
     def get_display_config(self) -> 'DisplayConfig':
         """A snapshot: the fields nav owns, plus the lag windows cd.conf owns."""
@@ -696,7 +718,7 @@ class AppState(QObject):
 
     def pair_sections(self, pairs, sort_mode: str) -> list:
         """Ordered (header|None, [inds]) sections of *pairs* for a sort mode in {'mean','minp','group','tag','rule','plain'}."""
-        selected = pairs
+        selected = [p for p in pairs if self.region_ok(p)]
         if sort_mode in ('mean', 'minp'):
             ccg_d = self.ccg_data
             if ccg_d is not None:
@@ -752,6 +774,15 @@ class AppState(QObject):
             return [(n, buckets[n]) for n in order] + ([('(no rule set)', none)] if none else [])
 
         return [(None, sorted(selected))]
+
+    def region_ok(self, inds) -> bool:
+        """Whether the pair's ref and tgt sit in ``region_filter``'s areas."""
+        want = self.region_filter
+        if want == (None, None):
+            return True
+        k = self.key_for_pair(inds)
+        areas = cell_areas(self.cd.nd.neurons_for(k))
+        return all(w is None or areas[i] == w for w, i in zip(want, (k.ref, k.tgt)))
 
     def key_for_pair(self, inds) -> 'Key':
         # TODO band-aid: inds[0] is either a keyed session object or an already-resolved str; unify shapes later.

@@ -18,11 +18,13 @@ import pandas as pd
 from scipy import stats as _sp
 import pingouin as pg
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
+from statsmodels.stats.multitest import multipletests
 
 from neuropy.ui.app_state import _ALL_SEGS, ALL_PAIRS, FAMILY_PREFIX, DisplayConfig
 from neuropy.ui.pair_selection_panel import SelectionData
 from neuropy.analyses.neurons_dataset import Key
 from neuropy.analyses.ccg_transforms import ConnStrengthConfig, NormalizeBy
+from neuropy.analyses.peak_cs import pair_peak_cs
 from neuropy.analyses.utils import _compact_json_str, JsonSavable, is_derived_group
 from neuropy.analyses.pair_selection_data import DerivedRule
 from neuropy.utils.data_storage_util import atomic_write_json
@@ -67,6 +69,15 @@ class RowConfig(JsonSavable):
         self.rules = [DerivedRule(**r) for r in state.get('rules', [])]
 
 
+# post-hoc correction -> statsmodels multipletests method; Tukey's HSD corrects its own comparisons
+P_ADJUST = {'Bonferroni': 'bonferroni', 'Holm': 'holm', 'Benjamini-Hochberg (FDR)': 'fdr_bh', 'uncorrected': None}
+
+
+def adjust_pvals(p_raw: list, label: str) -> list:
+    method = P_ADJUST[label]
+    return [float(p) for p in multipletests(p_raw, method=method)[1]] if method and p_raw else list(p_raw)
+
+
 TEST_TYPES = ("Independent t-test", "Pairwise t-test",
               "One-way ANOVA + Tukey", "Repeated-measures ANOVA")
 # test -> how many groups it accepts; None = any number above the minimum
@@ -82,8 +93,13 @@ class StatsTestConfig(JsonSavable):
     direction: str = 'A > B'
     nonparametric: bool = False
     log_transform: bool = False
+    zscore: bool = False   # plot only: each pair from its first-row value, in its own SDs
     remove_outliers: bool = False   # drop >3 SD pairs before testing
     post_hoc: bool = True
+    p_adjust: str = 'Bonferroni'   # see P_ADJUST
+    greenhouse_geisser: bool = False   # repeated-measures ANOVA: sphericity-corrected omnibus p and df
+    thin: int = 0   # test this many randomly sampled pairs; 0 = all
+    thin_seed: int = 0   # drawn per run, saved so a result reproduces its sample
 
     @property
     def alternative(self) -> str:
@@ -147,6 +163,7 @@ class StatsResult(JsonSavable):
     outliers: dict = field(default_factory=dict)      # group index → outlier value indices
     orig_groups: list | None = None                   # pre-removal groups the indices refer to
     display: DisplayConfig | None = None              # settings this result was computed under
+    zscored: bool = False
     log_shift: float | None = None                    # values are log(v + shift); None = untransformed
 
     @property
@@ -213,7 +230,7 @@ def cs_norm(a, b, mode: NormMode) -> np.ndarray:
         else:
             d = np.sqrt(np.abs(a) * np.abs(b))
             x = np.where(d > 0, (b - a) / d, np.nan)
-    return x[np.isfinite(x)]
+    return x
 
 
 # ─────────────────────────── backend ───────────────────────────
@@ -233,6 +250,7 @@ class StatsTestBackend:
         self.text: str = ''
         self.missing_segments: dict[str, set] = {}   # segment → sessions it was never computed for
         self.tail_sources: dict[tuple, tuple] = {}   # (session, segment, resolution) → (n extended, n native, extend range)
+        self.peak_fallbacks: dict[tuple, tuple] = {}   # (session, segment, resolution) → (n fell back to the test window, n)
 
     @property
     def norms(self) -> set:
@@ -349,6 +367,19 @@ class StatsTestBackend:
         return [dict(g, vals=list(np.log(np.asarray(g.get('vals', []), dtype=float) + shift))) for g in rows]
 
     @staticmethod
+    def zscore_rows(rows: list) -> list:
+        """Each pair as (v − its first-row value) / its SD across rows; pairs missing from the first row or constant drop out."""
+        maps = [SelectionData.pairs_vals_map(g.get('pairs'), g.get('vals')) for g in rows]
+        sd = {k: np.std([m[k] for m in maps if k in m]) for k in maps[0]}
+        out = []
+        for g in rows:
+            keys = [SelectionData.as_pair_key(p) for p in g.get('pairs', [])]
+            g = StatsTestBackend.drop_indices(g, [j for j, k in enumerate(keys) if not sd.get(k)])
+            keys = [SelectionData.as_pair_key(p) for p in g['pairs']]
+            out.append(dict(g, vals=[(v - maps[0][k]) / sd[k] for v, k in zip(g['vals'], keys)]))
+        return out
+
+    @staticmethod
     def outlier_indices(row: dict) -> list[int]:
         """Indices of pairs >3 SD from the row mean, on the scale *row* is given in."""
         vals = np.asarray(row.get('vals', []), dtype=float)
@@ -384,6 +415,27 @@ class StatsTestBackend:
         """True when the test compares the same pair across groups (paired/RM/CS-norm)."""
         return (test_type in ("Pairwise t-test", "Repeated-measures ANOVA")
                 or bool(METRICS[dtype].norm))
+
+    @staticmethod
+    def thin_rows(rows: list, n: int, matched: bool, by_ref_tgt: bool = False, seed: int = 0) -> list:
+        """Each row cut to *n* random pairs, the same pairs in every row when the test matches them; a fixed seed repeats the sample."""
+        rng = np.random.default_rng(seed)
+        def _id(p):
+            k = SelectionData.as_pair_key(p)
+            return (k.ref, k.tgt) if by_ref_tgt else k
+        if matched:
+            common = sorted(set.intersection(*({_id(p) for p in g.get('pairs', [])} for g in rows)), key=str)
+            if len(common) <= n:
+                return rows
+            keep = {common[i] for i in rng.choice(len(common), n, replace=False)}
+            return [StatsTestBackend.drop_indices(g, [j for j, p in enumerate(g.get('pairs', [])) if _id(p) not in keep])
+                    for g in rows]
+        out = []
+        for g in rows:
+            m = len(g.get('vals', []))
+            keep = set(rng.choice(m, n, replace=False).tolist()) if m > n else set(range(m))
+            out.append(StatsTestBackend.drop_indices(g, [j for j in range(m) if j not in keep]))
+        return out
 
     @staticmethod
     def union_outlier_indices(rows: list, outliers: dict, by_ref_tgt: bool = False) -> dict:
@@ -437,6 +489,7 @@ class StatsTestBackend:
         dtype = rows[0].data_type
         self.missing_segments = {}
         self.tail_sources = {}
+        self.peak_fallbacks = {}
         all_sessions = self.sessions_for()
         self.sd.ensure_groups_loaded_for(all_sessions)
         self.ensure_loaded()
@@ -451,6 +504,9 @@ class StatsTestBackend:
             cfg = self.test_config
             nonparam = cfg.nonparametric
             tt = cfg.test_type or self.infer_test_type(len(collected), dtype)
+            if cfg.thin:
+                collected = self.thin_rows(collected, cfg.thin, self.is_matched(tt, dtype), by_ref_tgt=bool(METRICS[dtype].norm),
+                                           seed=cfg.thin_seed)
             # one shift from every collected value, so outliers, test and plot share a scale
             shift = (self.log_shift(collected) if cfg.log_transform and not METRICS[dtype].norm
                      and any(len(g.get('vals', [])) for g in collected) else None)
@@ -469,9 +525,9 @@ class StatsTestBackend:
             elif (bad := self.check_test_type(tt, len(collected))):
                 res = {'error': bad}
             elif tt == "Repeated-measures ANOVA":
-                res = self.run_rm_anova(tested, nonparam, cfg.post_hoc)
+                res = self.run_rm_anova(tested, nonparam, cfg.post_hoc, cfg.p_adjust, cfg.greenhouse_geisser)
             elif tt == "One-way ANOVA + Tukey":
-                res = self.run_anova(tested, nonparam, cfg.post_hoc)
+                res = self.run_anova(tested, nonparam, cfg.post_hoc, cfg.p_adjust)
             elif (norm := METRICS[dtype].norm):
                 res = self.run_cs_norm(collected[0], collected[1], norm)
             else:
@@ -571,12 +627,48 @@ class StatsTestBackend:
         c = self.cd.conf.at(resolution)   # the bins must match the array being measured
         if off_mode == 'flag' and self.display.cs_offzero:
             off_mode = 'zero'
+        if self.display.cs_peak_mode != 'off':
+            return self._peak_cs_values(ptr_key, data_key, rules, off_mode)
         cfg = ConnStrengthConfig(self.display.baseline_method, self.display.cs_metric,
                                  c.min_lag_bin, c.max_lag_bin, off_mode, self.display.cs_tail_extend)
         grid = self.cd.get_conn_strength_for(data_key, self.norms, cfg, self.sd.on_grid(ptr_key, seg_name))
         self._note_tail_source(ptr_key, data_key, rules)
         return self._pair_value_dict(ptr_key, rules,
                                      lambda r, t: grid[r, t])
+
+    def _peak_cs_values(self, ptr_key, data_key, rules, off_mode: str) -> dict[Key, float]:
+        """CS on each pair's own fitted peak (peak_cs); a pair with no mono peak falls back to the test window, and is counted."""
+        d = self.display
+        neurons, hours = self.cd.nd.neurons_for(data_key), self.cd.time_hours_for(data_key, data_key.segment)
+        on = self.sd.on_grid(ptr_key, data_key.segment)
+        fell = []
+
+        def value(r, t):
+            cs, back = pair_peak_cs(self.cd, self.sd, ptr_key, data_key, r, t, d, self.norms, neurons, hours)
+            fell.append(back)
+            if d.cs_peak_mode == 'signed' or off_mode == 'flag':   # signed counts every pair as connected
+                return cs
+            return float(on[r, t]) if off_mode == 'binarize' else (cs if on[r, t] else 0.0)
+
+        out = self._pair_value_dict(ptr_key, rules, value)
+        k = (str(ptr_key.session), data_key.segment, data_key.resolution)
+        prev = self.peak_fallbacks.get(k, (0, 0))
+        self.peak_fallbacks[k] = (prev[0] + sum(fell), prev[1] + len(fell))
+        return out
+
+    def section_peak(self) -> str:
+        """How CS was measured when not over the test window: stated, never implied."""
+        d = self.display
+        if d.cs_peak_mode == 'off':
+            return ''
+        whole = f", whole peak to {d.cs_flat:.0%} of its height" if d.cs_peak_mode in ('fitted area', 'signed') else ''
+        out = [f"-- CS over each pair's peak fit: {d.cs_peak_mode} (window from the {d.cs_fit_source} fit{whole}"
+               f"{', uncertain/no fit → 0' if d.cs_uncertain_zero and d.cs_peak_mode != 'signed' else ''}) --"]
+        for (s, seg, res), (n_back, n) in sorted(self.peak_fallbacks.items()):
+            if n:
+                out.append(f"   {res} {s} {seg}: {n_back} of {n} pairs had no mono peak"
+                           + (" → 0" if d.cs_uncertain_zero and d.cs_peak_mode != 'signed' else " → test window"))
+        return '\n'.join(out)
 
     def _note_tail_source(self, ptr_key, data_key, rules) -> None:
         """Count this session's pairs whose tailed baseline came from the extend, and those left native."""
@@ -641,26 +733,34 @@ class StatsTestBackend:
                                      lambda r, t: np.mean(null[seg, r, t, :]))
 
     # -- statistical tests ---------------------------------------------------
-    def run_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True) -> dict:
+    def run_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True, p_adjust: str = 'Bonferroni') -> dict:
         arrays = [np.asarray(g.get('vals', []), dtype=float) for g in test_rows]
         if any(a.size < 2 for a in arrays):
             return {'error': "Need ≥2 values per group (got "
                              + ", ".join(str(a.size) for a in arrays) + ")."}
         if nonparam:
             stat, p = _sp.kruskal(*[a for a in arrays if a.size])
-            return dict(test='Kruskal-Wallis', stat=float(stat), p_val=float(p))
+            names = [g.get('name', '') for g in test_rows]
+            posthoc = [dict(a=names[i], b=names[j], p_raw=float(_sp.mannwhitneyu(arrays[i], arrays[j])[1]))
+                       for i in range(len(arrays) if post_hoc else 0) for j in range(i + 1, len(arrays))]
+            for r, pa in zip(posthoc, adjust_pvals([r['p_raw'] for r in posthoc], p_adjust)):
+                r.update(p_adj=pa, reject=pa < 0.05)
+            return dict(test='Kruskal-Wallis', stat=float(stat), p_val=float(p),
+                        posthoc=posthoc, posthoc_method=f'Mann-Whitney ({p_adjust})')
         stat, p = _sp.f_oneway(*[a for a in arrays if a.size])
         out = dict(test='One-way ANOVA', f_stat=float(stat), p_val=float(p),
                    n_groups=len(test_rows))
         if post_hoc:
             labels = [g.get('name', '') for g, a in zip(test_rows, arrays) for _ in range(len(a))]
             tukey = pairwise_tukeyhsd(np.concatenate(arrays), labels)
+            out['posthoc_method'] = 'Tukey HSD (corrects its own family-wise error)'
             out['tukey'] = [dict(a=str(r[0]), b=str(r[1]), meandiff=float(r[2]),
                                  p_adj=float(r[3]), reject=bool(r[6]))
                             for r in tukey.summary().data[1:]]
         return out
 
-    def run_rm_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True) -> dict:
+    def run_rm_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True, p_adjust: str = 'Bonferroni',
+                     greenhouse_geisser: bool = False) -> dict:
         """Repeated-measures test: pairs common to every row are the within-subject units; conditions = rows."""
         pair_maps = []
         for g in test_rows:
@@ -673,17 +773,15 @@ class StatsTestBackend:
             return {'error': f"Need ≥2 pairs in all rows (found {len(common)})."}
         row_names = [g.get('name', f'G{i+1}') for i, g in enumerate(test_rows)]
         arrays = [np.array([pm[p] for p in common], dtype=float) for pm in pair_maps]
-        n_comp = max(1, len(test_rows) * (len(test_rows) - 1) // 2)
         pair_test = (lambda a, b: _sp.wilcoxon(a, b, zero_method='wilcox')) if nonparam else _sp.ttest_rel
         posthoc = []
         for i in range(len(test_rows) if post_hoc else 0):
             for j in range(i + 1, len(test_rows)):
                 w, wp = pair_test(arrays[i], arrays[j])
-                posthoc.append(dict(a=row_names[i], b=row_names[j],
-                                    stat=float(w), p_raw=float(wp),
-                                    p_adj=min(float(wp)*n_comp, 1.0),
-                                    reject=float(wp)*n_comp < 0.05))
-        method = 'Wilcoxon (Bonferroni)' if nonparam else 'Paired t-test (Bonferroni)'
+                posthoc.append(dict(a=row_names[i], b=row_names[j], stat=float(w), p_raw=float(wp)))
+        for r, pa in zip(posthoc, adjust_pvals([r['p_raw'] for r in posthoc], p_adjust)):
+            r.update(p_adj=pa, reject=pa < 0.05)
+        method = f"{'Wilcoxon' if nonparam else 'Paired t-test'} ({p_adjust})"
         if nonparam:
             stat, p = _sp.friedmanchisquare(*arrays)
             return dict(test='Friedman test', stat=float(stat), p_val=float(p),
@@ -693,13 +791,15 @@ class StatsTestBackend:
         records = [{'subject': str(p), 'condition': gn, 'val': pm[p]}
                    for gn, pm in zip(row_names, pair_maps) for p in common]
         aov = pg.rm_anova(data=pd.DataFrame(records), dv='val', within='condition',
-                          subject='subject', detailed=True)
+                          subject='subject', detailed=True, correction=True)
         cr  = aov[aov['Source'] == 'condition'].iloc[0]
-        df_num   = float(cr.get('DF1', cr.get('ddof1', float('nan'))))
-        df_denom = float(cr.get('DF2', cr.get('ddof2', float('nan'))))
+        scale = float(cr['eps']) if greenhouse_geisser else 1.0
+        df_num   = float(cr['DF']) * scale
+        df_denom = float(aov[aov['Source'] == 'Error'].iloc[0]['DF']) * scale
         return dict(test='Repeated-measures ANOVA',
-                    f_stat=float(cr['F']), p_val=float(cr['p-unc']),
-                    df=f"{df_num:.0f},{df_denom:.0f}",
+                    f_stat=float(cr['F']), p_val=float(cr['p-GG-corr' if greenhouse_geisser else 'p-unc']),
+                    df=f"{df_num:.4g},{df_denom:.4g}", eps=float(cr['eps']), greenhouse_geisser=greenhouse_geisser,
+                    p_mauchly=float(cr['p-spher']) if 'p-spher' in cr else None,
                     n_subjects=len(common), n_conditions=len(test_rows),
                     posthoc=posthoc, posthoc_method=method,
                     common_pairs=common)
@@ -752,14 +852,16 @@ class StatsTestBackend:
             return {'error': f"Only {len(common)} matched pairs."}
         a = np.array([a_map[p] for p in common], dtype=float)
         b = np.array([b_map[p] for p in common], dtype=float)
-        norm_arr = cs_norm(a, b, norm)
+        x = cs_norm(a, b, norm)
+        finite = np.isfinite(x)
+        norm_arr = x[finite]
         if norm_arr.size < 2:
             return {'error': f"Only {norm_arr.size} finite normalized values."}
         stat, p = _sp.ttest_1samp(norm_arr, 0.0, alternative='two-sided')
         return dict(test='One-sample t-test', stat=float(stat), p_val=float(p),
                     n=int(norm_arr.size), mean=float(np.mean(norm_arr)),
                     sem=float(np.std(norm_arr, ddof=1) / np.sqrt(norm_arr.size)),
-                    norm_vals=norm_arr.tolist(), norm_pairs=common)
+                    norm_vals=norm_arr.tolist(), norm_pairs=[c for c, f in zip(common, finite) if f])
 
     # -- plot-data prep + text ----------------------------------------------
     def finalize_plot_groups(self, sr: StatsResult, dtype: str):
@@ -793,6 +895,8 @@ class StatsTestBackend:
                                        data_type=dtype)]
         else:
             sr.plot_groups = groups
+        if cfg.zscore and sr.plot_groups and not METRICS[dtype].norm:
+            sr.plot_groups, sr.zscored = self.zscore_rows(sr.plot_groups), True
 
     # -- result text (one function per section) --------------------------------
     _RES_LBL = {'lowres': 'lo-res', 'highres': 'hi-res'}
@@ -847,26 +951,36 @@ class StatsTestBackend:
             m_line = f"  Means: {means}"
         lines = [f"  Test: {r.get('test', '?')}", n_line, m_line]
         if 'f_stat' in r:
-            lines.append(f"  F = {r['f_stat']:.4f}")
+            lines.append(f"  F({r['df']}) = {r['f_stat']:.4f}" if r.get('df') else f"  F = {r['f_stat']:.4f}")
+        if 'eps' in r:   # whether the omnibus p is sphericity-corrected is stated, never implied
+            mauchly = f", Mauchly p = {r['p_mauchly']:.3g}" if r.get('p_mauchly') is not None else ""
+            lines.append(f"  p {'Greenhouse-Geisser corrected' if r.get('greenhouse_geisser') else 'not corrected for sphericity'}"
+                         f" (ε = {r['eps']:.3f}{mauchly})")
         elif 'stat' in r:
             lines.append(f"  stat = {r['stat']:.4f}")
         if 'p_val' in r:
             p = r['p_val']
             lines.append(f"  p = {p:.4g}" + (f" {_star(p)}" if _star(p) else ""))
+        if r.get('tukey') or r.get('posthoc'):
+            lines.append(f"  Post hoc: {r.get('posthoc_method', '?')}")
         for row in (r.get('tukey') or r.get('posthoc') or []):
+            raw = f"p_raw={row['p_raw']:.4g}, " if 'p_raw' in row else ""
             lines.append(f"    {row.get('a','?')} vs {row.get('b','?')}: "
-                         f"p_adj={row.get('p_adj',1.0):.4g}")
+                         f"{raw}p_adj={row.get('p_adj',1.0):.4g}")
         return lines
 
     @staticmethod
     def pair_changes(sr: StatsResult) -> list:
-        """``[(name_a, name_b, up, down, same, n_b)]`` per consecutive row, over the pairs both rows hold; n_b = row b's pairs."""
+        """``[(name_a, name_b, up, down, same, appeared, gone, n_b)]`` per consecutive row; a pair that is off counts as absent."""
         names = [g.get('name') or chr(65 + i) for i, g in enumerate(sr.groups)]
         out = []
         for (na, a), (nb, b) in zip(zip(names, sr.groups), zip(names[1:], sr.groups[1:])):
             va, vb = dict(zip(a['pairs'], a['vals'])), dict(zip(b['pairs'], b['vals']))
+            on_a = {p for p, on in zip(a['pairs'], a.get('on', [True] * len(a['pairs']))) if on}
+            on_b = {p for p, on in zip(b['pairs'], b.get('on', [True] * len(b['pairs']))) if on}
             d = np.array([vb[p] - va[p] for p in va.keys() & vb.keys()])
-            out.append((na, nb, int((d > 0).sum()), int((d < 0).sum()), int((d == 0).sum()), len(b['pairs'])))
+            out.append((na, nb, int((d > 0).sum()), int((d < 0).sum()), int((d == 0).sum()),
+                        len(on_b - on_a), len(on_a - on_b), len(b['pairs'])))
         return out
 
     def section_pair_changes(self, results: list[StatsResult] = None) -> str:
@@ -875,9 +989,9 @@ class StatsTestBackend:
             return ''
         out = ["-- Pair changes --"]
         for sr in results:
-            out += [f"   {self._res(sr)} {na} → {nb}: ↑ {up}  ↓ {down}  = {same}  / {n}  "
+            out += [f"   {self._res(sr)} {na} → {nb}: ↑ {up}  ↓ {down}  = {same}  only {na}: {gone}  only {nb}: {new}  / {n}  "
                     f"{'more increase' if up > down else 'more decrease' if down > up else 'even'}"
-                    for na, nb, up, down, same, n in self.pair_changes(sr)]
+                    for na, nb, up, down, same, new, gone, n in self.pair_changes(sr)]
         return '\n'.join(out)
 
     def section_segments(self, results: list[StatsResult] = None) -> str:
@@ -928,6 +1042,7 @@ class StatsTestBackend:
         results = self.results if results is None else results
         return '\n'.join(s for s in (self.section_missing(),
                                      self.section_tail(),
+                                     self.section_peak(),
                                      self.section_stats(results),
                                      self.section_pair_changes(results),
                                      self.section_segments(results),
@@ -1011,5 +1126,49 @@ class StatsTestBackend:
         return d
 
 
+TREND_DEFS = ('step-wise', 'first → last', 'linear fit')
+
+
+def pair_trends(y: np.ndarray, drawn: np.ndarray, definition: str) -> np.ndarray:
+    """Per pair (row of *y*), +1 rising, −1 falling, 0 neither, over its drawn values in row order: every step,
+    the last against the first, or the slope of a line through them."""
+    out = np.zeros(len(y), dtype=int)
+    for i, (row, ok) in enumerate(zip(y, drawn)):
+        x, v = np.flatnonzero(ok), row[ok]
+        if len(v) < 2:
+            continue
+        if definition == 'step-wise':
+            d = np.diff(v)
+            out[i] = 1 if (d > 0).all() else -1 if (d < 0).all() else 0
+        elif definition == 'first → last':
+            out[i] = int(np.sign(v[-1] - v[0]))
+        else:
+            slope = np.polyfit(x, v, 1)[0]
+            out[i] = 0 if abs(slope) <= 1e-9 * max(np.abs(v).max(), 1e-12) else int(np.sign(slope))
+    return out
+
+
 def _star(p) -> str | None:
     return '***' if p < 0.001 else ('**' if p < 0.01 else ('*' if p < 0.05 else None))
+
+
+def pairwise_pvals(result, groups) -> list:
+    if not result or 'error' in result:
+        return []
+    for key in ('tukey', 'posthoc'):
+        rows = result.get(key)
+        if rows:
+            return [{'a': r.get('a', ''), 'b': r.get('b', ''),
+                     'p_adj': r.get('p_adj', 1.0)} for r in rows]
+    if 'p_val' in result and len(groups) == 2:   # a two-group test is its own single comparison
+        return [{'a': groups[0].get('name', 'A'), 'b': groups[1].get('name', 'B'), 'p_adj': result['p_val']}]
+    if 'p_val' in result and len(groups) == 1:   # one-sample: the group against 0
+        return [{'a': groups[0].get('name', 'A'), 'b': None, 'p_adj': result['p_val']}]
+    return []
+
+
+def plot_ns(sr: StatsResult) -> list:
+    """The n a result's title reports: the pairs the test kept when matched, else each row's count."""
+    r = sr.res or {}
+    matched = r.get('n_subjects') or r.get('n') or (r.get('n_a') if r.get('paired') else None)
+    return [matched] if matched else list(dict.fromkeys(len(g.get('vals') or []) for g in sr.plot_groups or []))

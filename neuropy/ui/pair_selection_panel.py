@@ -29,7 +29,7 @@ from pyqtgraph.Qt.QtWidgets import (
 from pyqtgraph.Qt.QtGui import QColor, QFont, QBrush, QAction, QPainter
 
 from neuropy.ui.ui_common import (
-    DOT_SASH, area_rgb, areas_by_id, row_dots,
+    DOT_SASH, area_rgb, areas_by_id, cell_areas, row_dots,
     _SPECIAL_PREFIX, _SEPARATOR_ROW, is_special_group, is_separator_row,
     group_header_label, SelectionCommand,
     pair_label,
@@ -171,7 +171,7 @@ from neuropy.analyses.pair_selection_data import (
 from neuropy.ui.utils import (
     CheckboxVar, ExclusiveButtonSet, LabelVar, LineEditVar, PairListWidget,
     TagChip, all_groups_dropdown, derived_chips, has_primary_modifier, hotkey_char,
-    row_chips, set_checked_quietly, small_font_pt,
+    make_button, make_combo, row_chips, set_checked_quietly, small_font_pt,
 )
 
 from pyqtgraph.Qt.QtWidgets import QMessageBox
@@ -450,6 +450,47 @@ class SearchBar(QWidget):
         self._entry.setText('')
 
 
+class RegionFilterBar(QWidget):
+    """Ref → tgt brain-region pickers narrowing both pair lists; hidden when the dataset names no regions."""
+
+    ANY = 'any'
+
+    def __init__(self, parent: QWidget, on_change: Callable):
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 0, 2, 0)
+        layout.setSpacing(4)
+        layout.addWidget(QLabel("Region ref:"))
+        self._ref, self._tgt = make_combo([self.ANY], 80), make_combo([self.ANY], 80)
+        layout.addWidget(self._ref)
+        layout.addWidget(QLabel("→ tgt:"))
+        layout.addWidget(self._tgt)
+        layout.addWidget(make_button("✕", self._on_clear_btn, 26))
+        layout.addStretch()
+        self._on_change = on_change
+        for cb in (self._ref, self._tgt):
+            cb.currentTextChanged.connect(lambda _: self._on_change(self.selected))
+
+    @property
+    def selected(self) -> tuple:
+        return tuple(None if cb.currentText() == self.ANY else cb.currentText() for cb in (self._ref, self._tgt))
+
+    def set_areas(self, areas: list) -> None:
+        """Offer *areas*, keeping a pick that is still offered."""
+        self.setVisible(bool(areas))
+        for cb in (self._ref, self._tgt):
+            keep = cb.currentText()
+            cb.blockSignals(True)
+            cb.clear()
+            cb.addItems([self.ANY, *areas])
+            cb.setCurrentText(keep if keep in areas else self.ANY)
+            cb.blockSignals(False)
+
+    def _on_clear_btn(self):
+        for cb in (self._ref, self._tgt):
+            cb.setCurrentText(self.ANY)
+
+
 class PairSelectionPanel(QWidget, UndoRedo):
     """Qt pair-selection panel."""
 
@@ -521,6 +562,8 @@ class PairSelectionPanel(QWidget, UndoRedo):
             on_style_reset=self._reapply_bookmark_list_styles,
         )
         root.addWidget(self.search_bar)
+        self.region_bar = RegionFilterBar(self, on_change=self._on_region_combo)
+        root.addWidget(self.region_bar)
 
         btn_row    = QWidget()
         btn_layout = QHBoxLayout(btn_row)
@@ -767,8 +810,11 @@ class PairSelectionPanel(QWidget, UndoRedo):
         sort = self._sort_modes['sel']
         sort_group = sort == 'group'
         sort_mean, sort_minp, sort_session = sort == 'mean', sort == 'min_p', sort == 'session'
+        keep = ui.region_ok   # the region bar narrows every all-session branch, which skips pair_sections
+
         def _ins(inds):
-            self._sel_insert_pair(inds, should_gray, any_mode)
+            if keep(inds):
+                self._sel_insert_pair(inds, should_gray, any_mode)
 
         def _ins_hdr(text, count) -> bool:
             return self._sel_insert_header(text, count)
@@ -789,7 +835,7 @@ class PairSelectionPanel(QWidget, UndoRedo):
 
             _all_trips: set = set()
             for _gn in all_gnames:
-                _all_trips |= (ui.groups.pairs_in_group_by_session(_gn) - dead)
+                _all_trips |= {t for t in ui.groups.pairs_in_group_by_session(_gn) - dead if keep(t)}
             total_any_count = len(_all_trips)
 
             def _any_hdr(hdr_text, n, key=None):
@@ -800,7 +846,7 @@ class PairSelectionPanel(QWidget, UndoRedo):
 
             sel_set = ui.active_selections.selected
             sel_handles = [h for h in ui.cross_session_handles
-                           if (str(h[0].session), int(h[1]), int(h[2])) in sel_set]
+                           if (str(h[0].session), int(h[1]), int(h[2])) in sel_set and keep(h)]
 
             if (sort_mean or sort_minp) and sel_set:
                 vals  = self._any_metric_values('mean' if sort_mean else 'minp')
@@ -822,7 +868,7 @@ class PairSelectionPanel(QWidget, UndoRedo):
                 pair_tags: dict = {}
                 for gname in all_gnames:
                     for trip in ui.groups.pairs_in_group_by_session(gname):
-                        if trip not in dead:
+                        if trip not in dead and keep(trip):
                             pair_tags.setdefault(trip, set()).add(gname)
                 buckets = _defaultdict(list)
                 for trip, tags in sorted(pair_tags.items()):
@@ -843,7 +889,7 @@ class PairSelectionPanel(QWidget, UndoRedo):
             else:
                 for gname in all_gnames + ui.groups.derived_groups():
                     trips_g = ui.groups.pairs_in_group_by_session(gname)
-                    n_tag   = len(trips_g - dead)
+                    n_tag   = len({t for t in trips_g - dead if keep(t)})
                     if n_tag and _any_hdr(combo_header([gname]), n_tag, key=gname):
                         for row in ui.groups.iter_pairs(gname):
                             _ins(row)
@@ -882,6 +928,7 @@ class PairSelectionPanel(QWidget, UndoRedo):
         unsel_frac, sel_frac = self._save_scroll_positions()
         self._areas_cache.clear()
         ui.groups.derived.clear()   # derived members follow the tags they are built from
+        self.search_bar._matches = []   # its row indices die with the rows
         self.unselected_list.clear()
         self.selected_list.clear()
 
@@ -893,6 +940,9 @@ class PairSelectionPanel(QWidget, UndoRedo):
         should_gray = net.build_should_gray(ui.session_any_mode)
 
         self._sort_btns.button('session').setVisible(ui.session_any_mode)
+        found = [cell_areas(ui.cd.nd.neurons_for(k)) for k in ui.cd.nd.session_keys]
+        self.region_bar.set_areas(sorted({a for arr in found if arr is not None for a in arr}))
+        ui.region_filter = self.region_bar.selected
 
         self._populate_avail_list(ui, data, should_gray)
         total_any = self._populate_selected_list(ui, should_gray)
@@ -908,6 +958,10 @@ class PairSelectionPanel(QWidget, UndoRedo):
             self._focus_next_pair(move_cursor=cursor_follows)
         if self._next_focus_pair is None or not cursor_follows:
             self._restore_scroll_positions(unsel_frac, sel_frac)
+
+    def _on_region_combo(self, picked: tuple) -> None:
+        self.ui.region_filter = picked
+        self._refresh_keeping_scroll()
 
     def _on_item_clicked(self, widget: PairListWidget, item: QListWidgetItem):
         """Single click: debounced pair navigation."""
@@ -1898,26 +1952,8 @@ class PairSelectionPanelContainer(QWidget, Autosave):
         self.ui.sd.save()
 
     def _mirror_groups_into_tags(self):
-        """Copy the live group memberships onto the buckets that get written out."""
-        ui = self.ui
-        ui.apply_sel_for_key(ui.key)   # flush current conn-type bucket before write
-        for sd in ui.sd.sessions.values():
-            if sd._nd_key is None:   # placeholder session with no nd-key → nothing to tag
-                continue
-            sess = str(sd._nd_key.session)
-            if sess not in ui.sd._indexed:   # its groups were never read in: empty here is not "untagged"
-                continue
-            for b in sd.selections.values():
-                for p in b.all_pairs:
-                    g = sorted(n for n in ui.groups.groups_for_pair(sess, p[0], p[1])
-                               if not is_transient_group(n))
-                    old = b.tags.get(p, {}).get('groups')
-                    if g and old != g:
-                        b.tags.setdefault(p, {})['groups'] = g
-                        b._dirty = True   # an in-place tag edit: the save skips clean buckets
-                    elif not g and old is not None:   # every group removed: drop the key, don't leave the old list
-                        b.tags[p].pop('groups')
-                        b._dirty = True
+        """Flush the on-screen bucket; the save mirrors groups into tags itself."""
+        self.ui.apply_sel_for_key(self.ui.key)
 
     def _do_save(self, name: str = ''):
         ui = self.ui

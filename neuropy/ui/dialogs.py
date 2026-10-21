@@ -328,19 +328,14 @@ def pair_scope_fields(nav: 'AppState') -> list:
 
 def pair_scope_jobs(nav: 'AppState', sel: dict) -> tuple:
     """``([(ptr_key, segment, pairs)], [(session, why)])`` for a pair_scope_fields selection."""
+    return nav.sd.scope_jobs(**pair_scope_kwargs(nav, sel))
+
+
+def pair_scope_kwargs(nav: 'AppState', sel: dict) -> dict:
+    """``SelectionDataset.scope_jobs`` arguments for a pair_scope_fields selection."""
     # every group means every screened pair, ungrouped ones included
     groups = [None] if set(sel['grp']) >= set(nav.sd.groups.groups) else sel['grp']
-    jobs, skipped = [], []
-    for key in nav.cd.keys_in_scope(sel['sess'], sel['ct']):
-        sess = str(key.session)
-        for seg in sel['seg']:
-            if seg not in nav.cd.available_segments(key):
-                skipped.append((sess, f"{seg} not computed"))
-                continue
-            pairs = sorted({p for g in groups for p in nav.sd.pairs_for_group_key(g, key)})
-            if pairs:
-                jobs.append((key, seg, pairs))
-    return jobs, skipped
+    return dict(sessions=sel['sess'], type_labels=sel['ct'], segments=sel['seg'], groups=groups)
 
 
 class OnOffPage(QWidget):
@@ -944,12 +939,7 @@ class SignificanceRulesPanel(QWidget):
         if not any(r.tests.enabled for r in nav.cd.rule_book.later_sets() if r.name in sel['sets']):
             QMessageBox.warning(self, "Custom CCG tags", "No rule is enabled in the picked rule sets.")
             return
-        jobs, skipped = pair_scope_jobs(nav, sel)
-        keep = [r.name for r in nav.cd.rule_book.later_sets() if r.name not in sel['sets']]   # all else is overwritten
-        stale = lambda k, seg: any(f"{n}.passed" in nav.sd.rule_results(k, seg).arrays for n in sel['sets'])
-        jobs = [(k, seg, plan, pairs, keep)
-                for k, seg, pairs in jobs for plan in (nav.sd.rule_plan(k, sel['sets']),)
-                if plan or stale(k, seg)]   # uncovered keys run only to clear a picked set's old results
+        jobs, skipped = nav.sd.rule_sweep_jobs(sel['sets'], **pair_scope_kwargs(nav, sel))
         self._jobs_per_sess = Counter(str(k.session) for k, *_ in jobs)
         n = nav.root.custom_mgr.queue_rule_sweeps(jobs, skipped, on_done=self._on_sweep_done,
                                           on_progress=self._on_sweep_progress)

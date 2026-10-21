@@ -32,7 +32,7 @@ from neuropy.analyses.pair_selection_data import DerivedRule
 from neuropy.ui.app_state import FAMILY_PREFIX, DisplayConfig
 from neuropy.ui.ccg_panel import NormSection, BaselineCSSection
 from neuropy.ui.stats_tests_backend import (
-    _BAR_COLORS, DISABLED_METRICS, METRICS, PICKERS, PICKER_FIELD, SINGLE_PICKERS,
+    _BAR_COLORS, DISABLED_METRICS, METRICS, P_ADJUST, PICKERS, PICKER_FIELD, SINGLE_PICKERS, TREND_DEFS, pair_trends,
     RowConfig, StatsTestBackend, StatsTestConfig, StatsResult, _ViewConfig)
 from neuropy.ui.stats_tests_plot import draw_stats_figure, fit_figure_rect
 
@@ -118,10 +118,10 @@ class StatsPlotWidget(QWidget, ConfigBound):
             self._canvas.draw_idle()
 
     def _update_plot(self):
-        fit_figure_rect(self._fig, self._canvas.width(), self._canvas.height(),
-                        self._wh_input.text())
         draw_stats_figure(self._fig, self._results, self.config,
                           self.test_config, dark=qt_dark_mode())
+        fit_figure_rect(self._fig, self._canvas.width(), self._canvas.height(),
+                        self._wh_input.text())   # after drawing: the bracket rows it reserves are known then
         self._canvas.draw()
 
 
@@ -151,6 +151,13 @@ class PairLinesPlot(QWidget):
         self._unthr_check = QCheckBox("unthresholded")
         self._unthr_check.setToolTip("Off segments at their raw CS, as gray dots the line runs through")
         self._unthr_check.toggled.connect(lambda _on: self._draw())
+        self._trend_combo = make_combo(['all pairs', 'increasing', 'decreasing', 'split colours'], 120)
+        self._trend_combo.setToolTip("Show the rising or the falling pairs only, or colour them apart (red up, blue down, gray neither)")
+        self._trend_combo.currentTextChanged.connect(lambda _t: self._draw())
+        self._trend_def_combo = make_combo(list(TREND_DEFS), 110)
+        self._trend_def_combo.setToolTip("step-wise: every row above the one before; first → last: the end against the start; "
+                                         "linear fit: the slope of a line through the pair's values")
+        self._trend_def_combo.currentTextChanged.connect(lambda _t: self._draw())
         self._info = QLabel("")
         clear_btn = make_button("Clear selection", self._on_clear_btn)
         clear_btn.setToolTip("Drop the picked and clicked highlights")
@@ -160,7 +167,7 @@ class PairLinesPlot(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(widget_row("Resolution:", self._res_combo, self._scope, clear_btn))
         lay.addLayout(widget_row("On in", self._on_lo_spin, "–", self._on_hi_spin, "segments",
-                                 self._unthr_check, self._info))
+                                 self._unthr_check, "Trend:", self._trend_combo, self._trend_def_combo, self._info))
         lay.addWidget(self._plot, stretch=1)
 
     def _all_neurons(self) -> list:
@@ -271,12 +278,22 @@ class PairLinesPlot(QWidget):
             self._y = vals[keep]
             self._drawn = present[keep] & (raw[keep] != 0)
             self._off = np.zeros_like(self._drawn)
+        trend = pair_trends(self._y, self._drawn, self._trend_def_combo.currentText())
+        counts = f"{(trend > 0).sum()} up, {(trend < 0).sum()} down, {(trend == 0).sum()} neither"
+        mode = self._trend_combo.currentText()
+        if mode in ('increasing', 'decreasing'):
+            sel = trend == (1 if mode == 'increasing' else -1)
+            shown = [i for i, s in zip(shown, sel) if s]
+            self._y, self._drawn, self._off = self._y[sel], self._drawn[sel], self._off[sel]
         self._shown = shown
         plot.setLabel('left', 'value' if sr.log_shift is None else f"log(v + {sr.log_shift:.4g})")
         plot.getAxis('bottom').setTicks([[(x, g.get('name') or chr(65 + j))
                                           for x, (j, g) in enumerate(zip(cols, groups))]])
         rng = np.random.default_rng(0)   # seeded: a pair keeps its colour across redraws
         self._colors = [pg.hsvColor(h, 0.8, 0.85).getRgb()[:3] for h in rng.random(len(self._pairs))]
+        if mode == 'split colours':
+            for i, tr in zip(shown, trend):
+                self._colors[i] = {1: (214, 39, 40), -1: (31, 119, 180), 0: self._GRAY}[int(tr)]
         x = np.arange(len(groups), dtype=float)
         self._curves = []
         for r, i in enumerate(shown):
@@ -288,7 +305,8 @@ class PairLinesPlot(QWidget):
         plot.addItem(self._points)
         hits = self._hits(shown)
         self._highlight(hits)
-        self._info.setText(f"{len(shown)} pair(s)" + (f", {len(hits)} highlighted" if hits else ""))
+        self._info.setText(f"{len(shown)} pair(s) shown · {counts} ({self._trend_def_combo.currentText()})"
+                           + (f", {len(hits)} highlighted" if hits else ""))
 
     def _lone(self) -> np.ndarray:
         """Drawn points whose neighbours are both undrawn: no line reaches them."""
@@ -468,7 +486,12 @@ class StatsTestPanel(QWidget, ConfigBound):
         'direction':     (lambda p: p._dir_btn.text().strip(),  lambda p, v: p._dir_btn.setText(v)),
         'nonparametric': (lambda p: p._nonparam.isChecked(),    lambda p, v: p._nonparam.setChecked(v)),
         'log_transform': (lambda p: p._log.isChecked(),         lambda p, v: p._log.setChecked(v)),
+        'zscore':        (lambda p: p._zscore.isChecked(),      lambda p, v: p._zscore.setChecked(v)),
         'post_hoc':      (lambda p: p._post_hoc.isChecked(),    lambda p, v: p._post_hoc.setChecked(v)),
+        'p_adjust':      (lambda p: p._p_adjust.currentText(),  lambda p, v: p._p_adjust.setCurrentText(v)),
+        'greenhouse_geisser': (lambda p: p._gg.isChecked(),     lambda p, v: p._gg.setChecked(v)),
+        'thin':          (lambda p: p._thin.value(),            lambda p, v: p._thin.setValue(v)),
+        'thin_seed':     (lambda p: p._thin_seed,               lambda p, v: setattr(p, '_thin_seed', v)),
         'remove_outliers': (lambda p: p._plot._rm_outliers_check.isChecked(),
                             lambda p, v: p._plot._rm_outliers_check.setChecked(v)),
     }
@@ -503,12 +526,27 @@ class StatsTestPanel(QWidget, ConfigBound):
         self._dir_btn = make_button("A > B", self._toggle_1sided_direction, 60)
         self._nonparam = QCheckBox("nonparametric")
         self._log      = QCheckBox("log-transform")
+        self._zscore   = QCheckBox("zscore")
+        self._zscore.setToolTip("Plot each pair from its first-row value, in units of its own SD across rows")
         self._post_hoc = QCheckBox("post hoc")
         self._post_hoc.setChecked(True)
         self._post_hoc.setToolTip("Run the ANOVA pairwise post-hoc test")
+        self._p_adjust = make_combo(list(P_ADJUST), 170, current='Bonferroni')
+        self._p_adjust.setToolTip("Multiple-comparison correction of the post-hoc p-values (Tukey's HSD corrects its own)")
+        self._gg = QCheckBox("G-G")
+        self._gg.setToolTip("Repeated-measures ANOVA: Greenhouse-Geisser sphericity correction. The test assumes the "
+                            "differences between every two rows have equal variance; when they do not, p comes out too "
+                            "small. G-G scales both df by ε (1 = no violation) and reports the corrected p. "
+                            "The result text always states ε and Mauchly's test, and whether p is corrected.")
+        self._thin = QSpinBox()
+        self._thin_seed = 0
+        self._thin.setRange(0, 1_000_000)
+        self._thin.setSpecialValueText("all")
+        self._thin.setToolTip("Test this many randomly sampled pairs (the same pairs in every row of a matched test); "
+                              "each run draws a new sample")
         top = widget_row("Test type:",
                          self._test_type, "Sides:", self._sides, self._dir_btn,
-                         self._nonparam, self._log, self._post_hoc)
+                         self._nonparam, self._log, self._zscore, self._post_hoc, self._p_adjust, self._gg, None, "thin:", self._thin)
         root.addLayout(top)
 
         rows_pane = QWidget()
@@ -585,7 +623,7 @@ class StatsTestPanel(QWidget, ConfigBound):
         self._plot_tabs = QTabWidget()
         self._plot_tabs.addTab(self._plot, "Distribution")
         self._plot_tabs.addTab(self._lines, "Pair lines")
-        self._plot_tabs.setCornerWidget(make_button("⤢", self._on_fullscreen_btn, 30))
+        self._plot_tabs.setCornerWidget(make_button("⤢", self._on_fullscreen_btn, 30), Qt.Corner.TopLeftCorner)   # left: a narrow dock scrolls the right edge away
         self._full_win: QDialog | None = None
         self._plot_tabs.setMinimumHeight(150)
 
@@ -788,6 +826,7 @@ class StatsTestPanel(QWidget, ConfigBound):
     def _run(self):
         if self._thread is not None:
             return
+        self._thin_seed = int(np.random.default_rng().integers(1 << 31))
         self._sync_backend()
         if (err := self.backend.validate()):
             self._show_result(err)

@@ -18,8 +18,8 @@ class PairEvents:
     tgt_idx: np.ndarray
 
     @classmethod
-    def build(cls, ref_t, tgt_t, bin_size: float, n_bins: int, sampling_rate: float) -> 'PairEvents':
-        """Every spike pair inside the CCG window, binned on samples like spike_correlations and timed by its later spike."""
+    def build(cls, ref_t, tgt_t, bin_size: float, n_bins: int, sampling_rate: float, auto: bool = False) -> 'PairEvents':
+        """Every spike pair inside the CCG window, binned on samples like spike_correlations and timed by its later spike; *auto*: an ACG, without each spike paired with itself."""
         ref = np.sort(np.asarray(ref_t, dtype=float))
         tgt = np.sort(np.asarray(tgt_t, dtype=float))
         rs, ts = (ref * sampling_rate).astype(np.int64), (tgt * sampling_rate).astype(np.int64)
@@ -32,7 +32,7 @@ class PairEvents:
         ti = np.repeat(lo - np.cumsum(counts) + counts, counts) + np.arange(counts.sum())
         d = ts[ti] - rs[ri]
         k = (np.abs(d) + b // 2) // b
-        keep = k <= half
+        keep = (k <= half) & ~((ri == ti) & auto)
         bins = (half + np.sign(d) * k)[keep]
         times = np.maximum(ref[ri], tgt[ti])[keep]
         order = np.argsort(times, kind='stable')

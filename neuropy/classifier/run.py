@@ -15,7 +15,7 @@ import numpy as np
 from neuropy.analyses.ms_connectivity import CCGConfig, CCGDataset
 
 from neuropy.classifier.dataset import PairArrays, build_multi, loaded_ccg
-from neuropy.classifier.models import MODELS, BaseModel, decide
+from neuropy.classifier.models import MODELS, BaseModel, decide, triage
 from neuropy.classifier.train import (fit_final, fit_routed, cross_validate,
                                       report, routed_cv)
 from neuropy.classifier.verify import verify_all
@@ -118,17 +118,18 @@ def train_project(cd, model_names: list = None, out_dir: str = None,
         model, per_model = fit_routed(ls, names, duration=duration, bias=bias)
         routes = model.routes
         cv = routed_cv(per_model, routes, ls.label_names)
+        cv['certified'] = model.certify(cv['proba'], cv['Y'])
         per_strategy = {n: r['scores'] for n, r in per_model.items()}
     else:
         cv = cross_validate(ls, names[0], duration=duration, bias=bias)
-        model = fit_final(ls, names[0], duration=duration, bias=bias)
+        model = fit_final(ls, names[0], duration=duration, bias=bias, cv=cv)
         per_strategy = {names[0]: cv['scores']}
 
     summary = {'model': ' + '.join(names), 'bias': bias, 'routes': routes,
                'per_strategy': per_strategy,
                'n_samples': len(ls.samples),
                'n_rats': len(set(ls.rats)), 'labels': ls.label_names,
-               'scores': cv['scores'],
+               'scores': cv['scores'], 'certified': cv['certified'],
                'mean_f1': float(np.mean([s['f1'] for s in cv['scores'].values()])),
                'mean_auc': float(np.mean([s['auc'] for s in cv['scores'].values()]))}
 
@@ -137,7 +138,7 @@ def train_project(cd, model_names: list = None, out_dir: str = None,
     provenance = {'projects': list(getattr(ls, 'sources', [cd.conf.name])),
                   'project': cd.conf.name,
                   'selections_dir': str(cd.selections_dir),
-                  'cross_validation': 'pooled 5-fold over pairs',
+                  'cross_validation': '5-fold, whole sessions held out',
                   'conn_types': list(conn_types or []),
                   'mean_f1': summary['mean_f1'], 'mean_auc': summary['mean_auc'],
                   'scores': cv['scores'], 'routes': routes,
@@ -235,6 +236,15 @@ def scorable_keys(cd, model, keys=None) -> tuple[list, list[str]]:
     return ok, sorted(skipped)
 
 
+def _to_bins(traces: np.ndarray, n: int | None) -> np.ndarray:
+    """*traces* resampled over the same window to *n* bins, counts scaled to the narrower bin; a session sampled too coarsely for the model's bins."""
+    m = traces.shape[-1]
+    if n is None or n == m:
+        return traces
+    grid = np.linspace(0, m - 1, n)
+    return np.stack([np.interp(grid, np.arange(m), tr) for tr in traces]) * (m - 1) / (n - 1)
+
+
 def predict_project(cd, model, keys=None) -> list[dict]:
     """Score every pointer pair in *cd* — the pairs the UI offers for review.
 
@@ -257,18 +267,19 @@ def predict_project(cd, model, keys=None) -> list[dict]:
         N = np.stack([null[r, t] for r, t in idx]).astype(float)
         X_hi = N_hi = None
         if hi is not None and hi.ccg is not None:
-            X_hi = np.stack([hi.ccg[0][r, t] for r, t in idx]).astype(float)
-            N_hi = np.stack([hi.ccg_null[0][r, t] for r, t in idx]).astype(float)
+            n_hi = getattr(model, 'meta', {}).get('trained_on', {}).get('n_bins_highres')
+            X_hi = _to_bins(np.stack([hi.ccg[0][r, t] for r, t in idx]).astype(float), n_hi)
+            N_hi = _to_bins(np.stack([hi.ccg_null[0][r, t] for r, t in idx]).astype(float), n_hi)
         # ACGs are the matrix diagonal; a model trained with them must be scored with them
         arrays = PairArrays(X, N, X_hi, N_hi,
                             np.stack([ccg[r, r] for r, _ in idx]).astype(float),
                             np.stack([ccg[t, t] for _, t in idx]).astype(float))
         proba = model.predict_proba(X, N, X_hi, N_hi, arrays)
         labels = decide(proba, model.label_names, model.thresholds)
-        for (r, t), p, lab in zip(idx, proba, labels):
+        for (r, t), p, lab, tri in zip(idx, proba, labels, triage(proba, model)):
             # Only the scores that cleared their threshold are kept: storing all
             # 13 per pair costs ~10x more for numbers the review never displays.
-            rows.append({'key': key, 'ref': r, 'tgt': t, 'labels': lab,
+            rows.append({'key': key, 'ref': r, 'tgt': t, 'labels': lab, **tri,
                          'scores': {n: round(float(v), 3)
                                     for n, v in zip(model.label_names, p)
                                     if n in lab}})

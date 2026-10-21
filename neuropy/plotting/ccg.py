@@ -738,7 +738,10 @@ class RenderContext:
     wf_y_pad: float = 0.05        # fraction of the span the waveform's zero sits above the floor
     wf_y_span: float = 1.0        # height of the waveform as a fraction of the plot
     wf_flip: bool = False
-    cs_window: Optional[tuple] = None   # CS shades this window even when it is not drawn
+    cs_windows: Optional[list] = None   # CS shades these windows even when they are not drawn
+    peak_fit: Optional[object] = None   # PeakSet overlaid on the CCG
+    peak_label: Optional[dict] = None   # the hand-set {'center', 'edge'} in ms
+    peak_template: Optional[object] = None   # PeakSet held to peak_label
 
 
 def render_ccg_png(ctx: RenderContext, png_path: str, dpi: int = 100) -> None:

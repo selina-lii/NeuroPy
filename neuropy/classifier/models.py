@@ -19,6 +19,7 @@ import os
 import pickle
 
 import numpy as np
+from scipy.stats import beta as _beta_dist
 from sklearn.decomposition import PCA
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neural_network import MLPClassifier
@@ -34,6 +35,7 @@ from neuropy.classifier.features import (ACG_FEATURE_NAMES, PEAK_FEATURE_NAMES,
                                          smooth, trace_stack, window_features)
 
 BIAS_BETA = {'accurate': 0.5, 'balanced': 1.0, 'discover': 2.0}
+CERTIFY_ERROR, CERTIFY_CONFIDENCE, CERTIFY_GRID = 0.01, 0.95, 50
 
 
 def fbeta_from_pr(precision: float, recall: float, beta: float = 1.0) -> float:
@@ -76,6 +78,8 @@ class BaseModel:
         self.nets: list = []
         self.constant: list[float | None] = []
         self.thresholds = np.full(len(self.label_names), 0.5)
+        self.accept = np.full(len(self.label_names), np.nan)   # score at or above: certified yes
+        self.reject = np.full(len(self.label_names), np.nan)   # score below: certified no
 
     # Highres inputs are accepted by every model and used by the ones that ask
     # for them, so callers pass whatever they have without branching per model.
@@ -132,6 +136,20 @@ class BaseModel:
             score = [_fbeta(y, p >= t, beta) for t in grid]
             self.thresholds[j] = grid[int(np.argmax(score))]
 
+    def certify(self, P: np.ndarray, Y: np.ndarray, error: float = CERTIFY_ERROR,
+                confidence: float = CERTIFY_CONFIDENCE) -> dict:
+        """Per label, the widest accept and reject cuts on out-of-fold *P* whose error bound is ≤ *error*; NaN where none holds."""
+        alpha = (1 - confidence) / CERTIFY_GRID   # Bonferroni: the cut is picked from the grid
+        coverage = {}
+        for j, name in enumerate(self.label_names):
+            y, p = Y[:, j], P[:, j]
+            grid = np.unique(np.quantile(p, np.linspace(0, 1, CERTIFY_GRID)))
+            self.accept[j] = min((t for t in grid if _error_bound(y[p >= t] == 0, alpha) <= error), default=np.nan)
+            self.reject[j] = max((t for t in grid if _error_bound(y[p < t] == 1, alpha) <= error), default=np.nan)
+            coverage[name] = {'yes': float(np.mean(p >= self.accept[j])) if self.accept[j] == self.accept[j] else 0.0,
+                              'no': float(np.mean(p < self.reject[j])) if self.reject[j] == self.reject[j] else 0.0}
+        return coverage
+
     def _new_head(self):
         """One binary classifier for one label, per ``self.head``."""
         if self.head == 'gb':
@@ -169,6 +187,9 @@ class BaseModel:
                      'duration': self.duration,
                      'thresholds': {n: float(t) for n, t
                                     in zip(self.label_names, self.thresholds)},
+                     'certified': {n: {'accept': None if np.isnan(a) else float(a),
+                                       'reject': None if np.isnan(r) else float(r)}
+                                   for n, a, r in zip(self.label_names, self.accept, self.reject)},
                      'saved_at': datetime.datetime.now().isoformat(),
                      'trained_on': provenance or getattr(self, 'meta', {}).get(
                          'trained_on', {})}
@@ -507,6 +528,22 @@ class RoutedNet(BaseModel):
 
 MODELS = {'conv': ConvNet, 'kernel': KernelNet, 'dualres': DualResNet,
           'shape': ShapeFeatureNet, 'rule': RuleNet}
+
+
+def _error_bound(wrong: np.ndarray, alpha: float) -> float:
+    """One-sided Clopper–Pearson upper bound on the error rate of *wrong*; 1 when nothing was decided."""
+    n, k = len(wrong), int(np.sum(wrong))
+    return 1.0 if n == 0 or k == n else float(_beta_dist.ppf(1 - alpha, k + 1, n - k))
+
+
+def triage(proba: np.ndarray, model: 'BaseModel') -> list[dict]:
+    """Per pair ``{'yes': [...], 'review': [...]}``: labels past a certified accept cut, and labels in neither certified band."""
+    accept = getattr(model, 'accept', np.full(proba.shape[1], np.nan))
+    reject = getattr(model, 'reject', np.full(proba.shape[1], np.nan))
+    yes = proba >= np.where(np.isnan(accept), np.inf, accept)
+    no = proba < np.where(np.isnan(reject), -np.inf, reject)
+    return [{'yes': [model.label_names[j] for j in np.flatnonzero(y)],
+             'review': [model.label_names[j] for j in np.flatnonzero(~y & ~n)]} for y, n in zip(yes, no)]
 
 
 def decide(proba: np.ndarray, label_names: list[str],

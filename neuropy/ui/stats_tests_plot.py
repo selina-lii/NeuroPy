@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import numpy as np
+from matplotlib.transforms import blended_transform_factory, offset_copy
 
 from neuropy.ui.pair_selection_panel import SelectionData
 from neuropy.ui.ui_common import UITheme
 from neuropy.ui.stats_tests_backend import (
-    _BAR_COLORS, StatsTestBackend, StatsTestConfig, _ViewConfig, _star)
+    _BAR_COLORS, StatsTestBackend, StatsTestConfig, _ViewConfig, _star, pairwise_pvals, plot_ns)
 
 
 def _mean_sem(x) -> tuple:
@@ -15,27 +16,15 @@ def _mean_sem(x) -> tuple:
     return float(np.mean(x)), (float(np.std(x, ddof=1) / np.sqrt(x.size)) if x.size > 1 else 0.0)
 
 
-def pairwise_pvals(result, groups) -> list:
-    if not result or 'error' in result:
-        return []
-    for key in ('tukey', 'posthoc'):
-        rows = result.get(key)
-        if rows:
-            return [{'a': r.get('a', ''), 'b': r.get('b', ''),
-                     'p_adj': r.get('p_adj', 1.0)} for r in rows]
-    if 'p_val' in result and len(groups) == 2:   # a two-group test is its own single comparison
-        return [{'a': groups[0].get('name', 'A'), 'b': groups[1].get('name', 'B'), 'p_adj': result['p_val']}]
-    if 'p_val' in result and len(groups) == 1:   # one-sample: the group against 0
-        return [{'a': groups[0].get('name', 'A'), 'b': None, 'p_adj': result['p_val']}]
-    return []
+BRACKET_PT = 11   # one bracket row above the axes, in points: fixed, so a short plot does not crowd them
 
 
 def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
-                     paired=False, sig_pairs=(), one_sample=False) -> None:
-    """One panel of the stats figure: bars or violins, jittered points, pairing lines, brackets."""
+                     paired=False, sig_pairs=(), one_sample=False) -> int:
+    """One panel of the stats figure: bars or violins, jittered points, pairing lines; returns the bracket levels drawn above it."""
     if not groups:
         ax.axis('off')
-        return
+        return 0
     t = UITheme.from_dark(dark)
     fg = t.fg
     ax.set_facecolor(t.plot_bg)
@@ -106,25 +95,28 @@ def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
     if one_sample:
         ax.axhline(0, color=t.dim, lw=0.8, ls='--', zorder=0)
     if not sig_pairs:
-        return
+        return 0
     nm2x = {n: x for n, x in zip(names, xs)}
     starred = [(r['a'], r['b'] or r['a'], s) for r in sig_pairs
                if r['a'] in nm2x and (r['b'] or r['a']) in nm2x and (s := _star(r['p_adj'])) is not None]
     if not starred:
-        return
-    ylo, ytop = ax.get_ylim()
-    step = max(abs(ytop - ylo), 1e-6) * 0.13
-    tick = step * 0.3
+        return 0
+    # above the plot box: the data keep their y-range; brackets that do not overlap share a row
+    top = blended_transform_factory(ax.transData, ax.transAxes)
     starred.sort(key=lambda t: abs(nm2x[t[0]] - nm2x[t[1]]))
-    ybase = ytop + step * 0.2
-    for lv, (a_nm, b_nm, star) in enumerate(starred):
-        x0, x1 = nm2x[a_nm], nm2x[b_nm]
-        y = ybase + step * lv
-        if x0 != x1:   # a one-sample star stands alone
-            ax.plot([x0, x0, x1, x1], [y - tick, y, y, y - tick], color=fg, lw=0.9, clip_on=False)
-        ax.text((x0 + x1) / 2, y + tick * 0.2, star,
-                ha='center', va='bottom', fontsize=8, color=fg, clip_on=False)
-    ax.set_ylim(top=ybase + step * (len(starred) + 0.8))
+    rows: list[list[tuple]] = []
+    for a_nm, b_nm, star in starred:
+        x0, x1 = sorted((nm2x[a_nm], nm2x[b_nm]))
+        lv = next((i for i, row in enumerate(rows) if all(x1 < lo - 0.1 or x0 > hi + 0.1 for lo, hi in row)), len(rows))
+        if lv == len(rows):
+            rows.append([])
+        rows[lv].append((x0, x1))
+        at = offset_copy(top, fig=ax.figure, y=6 + lv * BRACKET_PT, units='points')
+        if x0 != x1:   # a one-sample star stands alone; tick-down markers close the bracket's ends
+            ax.plot([x0, x1], [1.0, 1.0], color=fg, lw=0.9, marker=3, markersize=3, clip_on=False, transform=at)
+        ax.text((x0 + x1) / 2, 1.0, star, ha='center', va='bottom', fontsize=8, color=fg, clip_on=False, transform=at)
+    ax.set_title(title, fontsize=9, pad=8 + len(rows) * BRACKET_PT)
+    return len(rows)
 
 
 def draw_stats_figure(fig, results: list, view: '_ViewConfig',
@@ -139,22 +131,23 @@ def draw_stats_figure(fig, results: list, view: '_ViewConfig',
     n = len(results)
     _res_lbl = {'lowres': 'Lo-res', 'highres': 'Hi-res'}
     first_ax = None
+    levels = 0
     for i, sr in enumerate(results):
         groups = sr.plot_groups or []
         dtype = groups[0].get('data_type', '') if groups else ''
         title = dtype + (f" ({_res_lbl.get(sr.resolution, sr.resolution)})" if n > 1 else '')
         if view.show_n and groups:
-            r = sr.res or {}
-            matched = r.get('n_subjects') or r.get('n') or (r.get('n_a') if r.get('paired') else None)   # pairs the test kept
-            ns = [matched] if matched else list(dict.fromkeys(len(g.get('vals') or []) for g in groups))
-            title += f"  n={'/'.join(map(str, ns))}"
+            title += f"  n={'/'.join(map(str, plot_ns(sr)))}"
         ax = fig.add_subplot(1, n, i + 1, sharey=first_ax)
         first_ax = first_ax if first_ax is not None else ax
-        _draw_group_axes(ax, groups, title, view, dark=dark, paired=is_paired,
-                         sig_pairs=pairwise_pvals(sr.res, groups) if view.sig_brackets else (),
-                         one_sample=sr.is_one_sample)
+        levels = max(levels, _draw_group_axes(ax, groups, title, view, dark=dark, paired=is_paired,
+                                              sig_pairs=pairwise_pvals(sr.res, groups) if view.sig_brackets else (),
+                                              one_sample=sr.is_one_sample))
         if sr.log_shift is not None:
             ax.set_ylabel(f"log(value + {sr.log_shift:.4g})" if sr.log_shift else "log(value)")
+        if sr.zscored:
+            ax.set_ylabel(f"{ax.get_ylabel() or 'value'}: z from first row")
+    fig._bracket_rows = levels   # fit_figure_rect leaves this room above the axes
 
 
 def fit_figure_rect(fig, px_w: int, px_h: int, wh_ratio: str) -> None:
@@ -170,6 +163,10 @@ def fit_figure_rect(fig, px_w: int, px_h: int, wh_ratio: str) -> None:
     fig_ar = w / h
     fx, fy = (ratio / fig_ar, 1.0) if fig_ar > ratio else (1.0, fig_ar / ratio)
     pad_x, pad_y = (1 - fx) / 2, (1 - fy) / 2
-    fig.subplots_adjust(left=0.10 + pad_x * 0.9, right=1 - (0.03 + pad_x * 0.9),
-                        bottom=0.12 + pad_y * 0.9, top=1 - (0.06 + pad_y * 0.9),
-                        wspace=0.25)
+    # bracket rows sit in the free band above the shaped rect first; the rect shrinks only for what does not fit
+    reserve = getattr(fig, '_bracket_rows', 0) * BRACKET_PT / 72 * dpi / h   # absent until the first draw
+    height = 1 - 0.18 - pad_y * 1.8
+    room = 1 - 0.18 - reserve
+    height = min(height, room)
+    bottom = 0.12 + (room - height) / 2
+    fig.subplots_adjust(left=0.10 + pad_x * 0.9, right=1 - (0.03 + pad_x * 0.9), bottom=bottom, top=bottom + height, wspace=0.25)

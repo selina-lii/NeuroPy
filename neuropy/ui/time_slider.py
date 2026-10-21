@@ -1293,11 +1293,7 @@ class CustomCCGWorker:
                 try:
                     if task.rule_sweep is not None:
                         a = task.rule_sweep
-                        results, swept = nav.cd.sweep_rule_sets(
-                            task.session_key.change(segment=a['segment']), a['plan'])
-                        store = nav.sd.rule_results(task.session_key, a['segment'])
-                        store.set_results(results, a['keep'])
-                        nav.sd.store_results(task.session_key, a['segment'], store)
+                        store = nav.sd.run_rule_sweep(task.session_key, a['segment'], a['plan'], a['keep'])
                         on = store.arrays[store.ON]
                         idx = tuple(np.array(a['pairs']).T)
                         tally = f"{int(on[idx].sum())}/{len(a['pairs'])} on ({task.session_key.type_label()})"

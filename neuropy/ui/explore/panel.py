@@ -26,6 +26,7 @@ class ExplorePanel(QWidget):
         super().__init__()
         self.ui, self.nav = ui, ui.nav
         self.events = None
+        self.shown = None   # what the plot plays: the pair's events, or one neuron's ACG
         self.loaded = None
         self.t = 0.0
         self.hist = np.zeros(0)
@@ -64,16 +65,30 @@ class ExplorePanel(QWidget):
         self.norm_combo.addItems(['count', 'area', 'z-score'])
         self.norm_combo.currentTextChanged.connect(lambda _t: self._refresh())
         self.norm_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.source_combo = QComboBox()
+        self.source_combo.addItems(['CCG', 'ACG ref', 'ACG tgt'])
+        self.source_combo.currentTextChanged.connect(self._on_source_combo)
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItems(['cumulative', 'sliding window'])
+        self.mode_combo.setToolTip("cumulative: everything since the start; sliding window: only the last window, its width set here")
+        self.mode_combo.currentTextChanged.connect(self._on_mode_combo)
+        self.window_spin = QDoubleSpinBox()
+        self.window_spin.setRange(0.01, 36000.0)
+        self.window_spin.setDecimals(2)
+        self.window_spin.setValue(60.0)
+        self.window_spin.setSuffix(' s window')
+        self.window_spin.setEnabled(False)
+        self.window_spin.valueChanged.connect(lambda _v: self._refresh())
         self.time_lbl = QLabel('')
         self.time_lbl.setFixedWidth(self.time_lbl.fontMetrics().horizontalAdvance('00:00:00 – 00:00:00 '))   # a reflow would redraw the waveform canvas
 
         transport, timing = QHBoxLayout(), QHBoxLayout()
         for w in (self.restart_btn, self.step_back_btn, self.play_btn, self.step_fwd_btn):
             transport.addWidget(w)
-        for w in (self.norm_combo,):
+        for w in (self.source_combo, self.norm_combo):
             transport.addWidget(w)
         transport.addStretch(1)
-        for w in (self.step_spin, self.fps_spin, self.time_lbl):
+        for w in (self.mode_combo, self.window_spin, self.step_spin, self.fps_spin, self.time_lbl):
             timing.addWidget(w)
         timing.addStretch(1)
 
@@ -141,8 +156,28 @@ class ExplorePanel(QWidget):
         lags = (np.arange(n_bins) - n_bins // 2) * bin_size * 1e3
         self.bars.setOpts(x=lags, width=bin_size * 1e3 * 0.9)
         self.waveforms.render(neurons, ref, tgt)
+        self._load_shown()
         self._load_flash()
         self.t = self.events.span[0]
+        self._refresh()
+
+    def _load_shown(self) -> None:
+        """The pair's events for the CCG; for an ACG, that neuron's own spike pairs, without each spike with itself."""
+        source = self.source_combo.currentText()
+        if source == 'CCG':
+            self.shown = self.events
+            return
+        _, ref, tgt, n_bins, bin_size = self.loaded
+        train = self.nav.neurons.spiketrains[ref if source == 'ACG ref' else tgt]
+        self.shown = PairEvents.build(train, train, bin_size, n_bins, self.nav.neurons.sampling_rate, auto=True)
+
+    def _on_source_combo(self, _text: str) -> None:
+        if self.loaded is not None:
+            self._load_shown()
+            self._refresh()
+
+    def _on_mode_combo(self, mode: str) -> None:
+        self.window_spin.setEnabled(mode == 'sliding window')
         self._refresh()
 
     def _load_flash(self) -> None:
@@ -194,13 +229,13 @@ class ExplorePanel(QWidget):
     def _refresh(self) -> None:
         if self.events is None:
             return
-        self.plot.setLabel('left', self.norm_combo.currentText())
+        self.plot.setLabel('left', f"{self.source_combo.currentText()} {self.norm_combo.currentText()}")
         self._show()
 
     def _show(self) -> None:
-        cumulative = self.norm_combo.currentText() == 'count'   # counts build up; area and z-score read one frame
-        t0 = self.events.span[0] if cumulative else self.t - self.step_spin.value()
-        self.hist = self.events.hist(-np.inf if cumulative else t0, self.t)
+        cumulative = self.mode_combo.currentText() == 'cumulative'
+        t0 = self.events.span[0] if cumulative else self.t - self.window_spin.value()
+        self.hist = self.shown.hist(-np.inf if cumulative else t0, self.t)
         self.bars.setOpts(height=self._norm(self.hist))
         self.cursor.set_frame(t0, self.t)
         if self.tabs.currentWidget() is self.raster:
