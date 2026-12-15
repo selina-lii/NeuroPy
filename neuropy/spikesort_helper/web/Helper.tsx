@@ -2,27 +2,45 @@ import { useEffect, useMemo, useState } from "react";
 import { store } from "../../src/core/store";
 import { NumField } from "../../src/ui/NumField";
 import { Canvas, type Start } from "./Canvas";
+import { Concat } from "./Concat";
 import { api, OWN, type Dims, type Layout, type Probe } from "./api";
 
 const FOLDER = "spikesort:prbFolder";
+const FILES = "spikesort:prbFiles";
+const BRANCHES = { probe: "probe geometry", concat: "file concatenation" } as const;
+type Branch = keyof typeof BRANCHES;
 const SHANK_COLORS = ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2", "#eeca3b", "#9d755d"];
 
 const fail = (e: unknown) => store.set({ error: String(e) });
 
+/** First a choice of branch, as on the start screen; back steps from a branch to that choice, then to the start. */
 export function Helper() {
+  const [branch, setBranch] = useState<Branch | null>(null);
+  const [seen, setSeen] = useState<Set<Branch>>(new Set());
+  const go = (b: Branch) => (setBranch(b), setSeen(new Set([...seen, b])));
   return (
     <div className="ssh">
       <div className="menubar">
-        <button onClick={() => store.set({ tool: null, picker: true })}>← start</button>
-        <b>spike sorting helper</b>
+        <button onClick={() => (branch ? setBranch(null) : store.set({ tool: null, picker: true }))}>← {branch ? "spike sorting helper" : "start"}</button>
+        <b>{branch ? BRANCHES[branch] : "spike sorting helper"}</b>
       </div>
-      <ProbePanel />
+      {!branch && <div className="splash">
+        <div className="picker">
+          <div className="menu-sec-title">spike sorting helper</div>
+          {(Object.keys(BRANCHES) as Branch[]).map((b) => <button key={b} className="chip plain" onClick={() => go(b)}>{BRANCHES[b]}</button>)}
+        </div>
+      </div>}
+      {/* a branch once opened stays mounted: going back and in again keeps its work */}
+      {seen.has("probe") && <div hidden={branch !== "probe"} className="ssh-branch"><ProbePanel /></div>}
+      {seen.has("concat") && <div hidden={branch !== "concat"} className="ssh-branch"><Concat /></div>}
     </div>
   );
 }
 
 function ProbePanel() {
   const [all, setAll] = useState<Probe[]>([]);
+  // .prb files of the user's own, listed above the library
+  const [files, setFiles] = useState<Probe[]>(() => JSON.parse(localStorage.getItem(FILES) ?? "[]"));
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Probe | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
@@ -35,6 +53,13 @@ function ProbePanel() {
   const [start, setStart] = useState<{ from: Start; n: number } | null>(null);
   const keepFolder = (f: string) => (setFolder(f), localStorage.setItem(FOLDER, f));
   const edit = (from: Start) => (setStart({ from, n: (start?.n ?? 0) + 1 }), setEditing(true));
+  const read = () => api.pickFile().then((r) => {
+    if (!r.path) return;
+    const cut = r.path.lastIndexOf("/");
+    const p: Probe = { source: "file", maker: r.path.slice(0, cut), name: r.path.slice(cut + 1).replace(/\.prb$/, "") };
+    const kept = [p, ...files.filter((f) => f.maker !== p.maker || f.name !== p.name)];
+    setFiles(kept), localStorage.setItem(FILES, JSON.stringify(kept)), setPicked(kept[0]!);
+  }, fail);
   const open = () => api.pickFile().then(async (r) => r.path && edit({ ...(await api.open(r.path)), contour: [], pitch: null, name: r.path.split("/").pop()!.replace(/\.prb$/, "") }), fail);
   useEffect(() => void api.probes().then(setAll, fail), []);
   useEffect(() => (setDims(OWN), setWiring(""), setEditing(false), setStart(null)), [picked]);
@@ -43,7 +68,7 @@ function ProbePanel() {
     if (picked) api.layout(picked, dims, wiring).then((l) => (setLayout(l), !wiring && l.wirings[0] && setWiring(l.wirings[0])), fail);
   }, [picked, dims, wiring]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = useMemo(() => all.filter((p) => words.every((w) => `${p.source} ${p.maker} ${p.name}`.toLowerCase().includes(w))), [all, query]);
+  const hits = useMemo(() => [...files, ...all].filter((p) => words.every((w) => `${p.source} ${p.maker} ${p.name}`.toLowerCase().includes(w))), [files, all, query]);
   const path = picked && `${folder.replace(/\/$/, "")}/${picked.name}.prb`;
   const save = () => api.save(picked!, path!, dims, wiring || null).then((r) => setSaved(r.path), fail);
   return (
@@ -51,13 +76,13 @@ function ProbePanel() {
       <div className="ssh-list" hidden={editing}>
         <div className="ssh-dims">
           <input autoFocus placeholder="search probes: brand or name" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button onClick={open}>open .prb…</button>
+          <button title="a .prb of your own, previewed and edited like a library probe" onClick={read}>read .prb…</button>
         </div>
-        <div className="menu-sec-title">{hits.length} of {all.length} probes</div>
+        <div className="menu-sec-title">{hits.length} of {files.length + all.length} probes</div>
         <div className="ssh-scroll">
           {hits.map((p) => (
             <button key={`${p.source}/${p.maker}/${p.name}`} className={picked === p ? "on" : ""} onClick={() => setPicked(p)}>
-              <span className="ssh-maker">{p.maker}</span> {p.name} <span className="ssh-maker">{p.source}</span>
+              <span className="ssh-maker">{p.source === "file" ? "your file" : p.maker}</span> {p.name} <span className="ssh-maker">{p.source === "file" ? p.maker : p.source}</span>
             </button>
           ))}
         </div>
@@ -71,7 +96,7 @@ function ProbePanel() {
             {layout?.stacked && <div className="ssh-note">this file stacks its shanks end to end and its name gives no pitch: they are drawn apart here only; set a shank pitch to save them so</div>}
             {layout && <DimsRow layout={layout} dims={dims} set={(patch) => setDims({ ...dims, ...patch })} reset={() => setDims(OWN)} />}
             <label>wiring <select value={wiring} onChange={(e) => setWiring(e.target.value)}>
-              <option value="">{picked.source === "kwikteam" ? "as in the file" : "contact order"}</option>
+              <option value="">{picked.source === "probeinterface" ? "contact order" : "as in the file"}</option>
               {layout?.wirings.map((w) => <option key={w}>{w}</option>)}
             </select></label>
           </>}

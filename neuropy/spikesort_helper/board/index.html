@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Spike sort helper</title>
+  <link rel="stylesheet" href="board.css">
+</head>
+<body>
+  <header class="topbar">
+    <nav id="trail" class="trail"></nav>
+    <span class="spacer"></span>
+    <span id="vault" class="muted mono"></span>
+    <button id="open-vault">Open vault…</button>
+  </header>
+  <main>
+    <section id="board" class="board">
+      <div id="world" class="world"></div>
+      <div id="empty" class="empty" hidden></div>
+    </section>
+    <aside class="panel">
+      <h2>Recordings as boards</h2>
+      <label>Data folder (Open Ephys sessions)
+        <span class="row"><input id="data" spellcheck="false" placeholder="/path/to/data"><button data-choose="data">Choose…</button></span>
+      </label>
+      <button id="run-scan" class="primary">Scan</button>
+
+      <h2>Join a record node</h2>
+      <label>Record node folder ("Record Node …")
+        <span class="row"><input id="node" spellcheck="false" placeholder="/path/to/session/Record Node 108"><button data-choose="node">Choose…</button></span>
+      </label>
+      <label>Stream
+        <select id="stream"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+      </label>
+      <button id="run-join" class="primary">Join</button>
+
+      <h2>Bad windows</h2>
+      <p class="muted">Uses the record node above, and the "Bad windows" notes of this vault (lines: <span class="mono">start-stop reason</span>, in seconds of that recording).</p>
+      <label>Threshold (z-score)
+        <select id="thresh"><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+      </label>
+      <label class="check"><input id="silence" type="checkbox"> Also write silenced/ (bad windows set to zero)</label>
+      <button id="run-bad" class="primary">Find bad windows</button>
+
+      <div id="job" class="job" hidden></div>
+    </aside>
+  </main>
+
+  <div id="chooser" class="backdrop" hidden>
+    <div class="dialog">
+      <div class="dialog-title" id="chooser-title">Choose a folder</div>
+      <input id="chooser-path" class="mono" spellcheck="false">
+      <div id="chooser-list" class="list"></div>
+      <div class="buttons">
+        <button id="chooser-cancel">Cancel</button>
+        <button id="chooser-ok" class="primary">Use this folder</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="board.js"></script>
+</body>
+</html>

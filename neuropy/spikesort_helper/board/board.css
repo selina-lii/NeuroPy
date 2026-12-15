@@ -1,0 +1,117 @@
+/* The look of Inspoboard (src/ui/theme/theme.css, src/ui/board/board.css): dark by default, light with the system. */
+:root {
+  --bg: #1c1c1e;
+  --bg-board: #1c1c1e;
+  --bg-panel: #2c2c2e;
+  --border: #38383a;
+  --border-strong: #545458;
+  --text: #ffffff;
+  --text-muted: #a1a1a6;
+  --text-faint: #5f5f63;
+  --accent: #8a92f2;
+  --note-bg: #ffd60a;
+  --note-border: #e0bb00;
+  --note-text: #1c1c1e;
+  --note-text-muted: #5c4d00;
+  --board-card-bg: #2c2c2e;
+  --dot: #3a3a3c;
+  --radius: 6px;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, "Noto Sans", sans-serif;
+  --font-mono: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f2f2f7;
+    --bg-board: #f2f2f7;
+    --bg-panel: #ffffff;
+    --border: #d8d8dc;
+    --border-strong: #b4b4b9;
+    --text: #1c1c1e;
+    --text-muted: #6c6c70;
+    --text-faint: #aeaeb2;
+    --accent: #5b63d9;
+    --board-card-bg: #ffffff;
+    --dot: #d1d1d6;
+    --shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font-ui); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+input, select { background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 4px 8px; min-width: 0; }
+input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+.muted { color: var(--text-muted); }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.spacer { flex: 1; }
+
+.topbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
+.trail { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.trail button { border: none; background: none; padding: 2px 4px; color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.trail button:last-child { color: var(--text); font-weight: 600; }
+.trail .sep { color: var(--text-faint); }
+#vault { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+
+main { flex: 1; display: flex; min-height: 0; }
+.board {
+  flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none;
+  background-color: var(--bg-board);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.board.panning { cursor: grabbing; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); text-align: center; padding: 40px; }
+
+.card {
+  position: absolute; overflow: clip; display: flex; flex-direction: column; gap: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px;
+  color: var(--text); background: var(--board-card-bg); box-shadow: var(--shadow); cursor: default; user-select: none;
+}
+.card.dragging { opacity: 0.85; z-index: 10; cursor: grabbing; }
+.card-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-sub { color: var(--text-muted); font-size: 11px; }
+
+.card.board-card {
+  border-color: var(--border-strong); border-left: 3px solid var(--accent); cursor: pointer;
+  box-shadow: 4px 4px 0 -1px var(--bg-board), 4px 4px 0 0 var(--border-strong), 8px 8px 0 -1px var(--bg-board), 8px 8px 0 0 var(--border-strong), var(--shadow);
+}
+.card.board-card .card-title { white-space: normal; }
+.card.board-card:hover { border-color: var(--accent); }
+
+.card.file { flex-direction: row; align-items: center; padding: 4px 8px; gap: 6px; }
+.card.file .card-title { flex: 1; font-weight: 500; }
+.card.file .copy { border: none; background: none; padding: 0 2px; color: var(--text-muted); font-size: 12px; }
+.card.file .copy:hover { color: var(--accent); }
+
+.card.note { background: var(--note-bg); border-color: var(--note-border); color: var(--note-text); }
+.card.note .card-title { color: var(--note-text); }
+.card.note textarea { flex: 1; resize: none; border: none; background: transparent; color: var(--note-text); font: 12px/1.45 var(--font-mono); padding: 0; outline: none; }
+
+.panel { width: 300px; flex: none; overflow-y: auto; border-left: 1px solid var(--border); background: var(--bg-panel); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.panel h2 { font-size: 13px; margin: 10px 0 0; }
+.panel h2:first-child { margin-top: 0; }
+.panel label { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.panel label.check { display: flex; align-items: center; gap: 6px; }
+.panel p { margin: 0; font-size: 12px; }
+.row { display: flex; gap: 6px; }
+.row input { flex: 1; }
+.job { border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 8px; font-size: 12px; }
+.job.error { border-color: #ff6961; }
+.job pre { white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 6px 0 0; font: 11px/1.35 var(--font-mono); user-select: text; }
+
+.backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); z-index: 50; }
+.backdrop[hidden], .toast[hidden], .job[hidden], .empty[hidden] { display: none; }
+.dialog { width: min(560px, calc(100% - 32px)); display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: var(--bg-panel); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.dialog-title { font-weight: 600; }
+.list { height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.list button { display: block; width: 100%; text-align: left; border: none; border-radius: 0; background: none; padding: 5px 10px; }
+.list button:hover { background: var(--bg); }
+.buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 6px 12px; box-shadow: var(--shadow); z-index: 60; }

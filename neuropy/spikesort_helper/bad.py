@@ -11,7 +11,6 @@ from neuropy.io.binarysignalio import BinarysignalIO
 from scipy.signal import decimate
 
 from .concat import layout
-from .scan import scan
 from .vault import bad_note
 
 LINE = re.compile(r"^\s*([\d.]+)\s*-\s*([\d.]+)\s*(.*)$")
@@ -28,10 +27,9 @@ def auto(joined: Path, channels: int = 4, **detect) -> pd.DataFrame:
 
 
 def manual(node: Path, vault: Path, edges: pd.DataFrame) -> pd.DataFrame:
-    """The windows typed into each recording's "Bad windows" note, moved onto the joined file's clock."""
-    recs = next(n for s in scan(node.parent) for n in s.nodes if n.path == node).recordings
-    rows = [(edges.start_s[i] + float(m[1]), edges.start_s[i] + float(m[2]), m[3].strip() or "manual")
-            for i, r in enumerate(recs) for m in map(LINE.match, (vault / "items" / f"{bad_note(r.path)}.md").read_text().splitlines()) if m]
+    """The windows typed into each joined recording's "Bad windows" note, moved onto the joined file's clock."""
+    rows = [(e.start_s + float(m[1]), e.start_s + float(m[2]), m[3].strip() or "manual")
+            for e in edges.itertuples() for m in map(LINE.match, (vault / "items" / f"{bad_note(node / e.recording)}.md").read_text().splitlines()) if m]
     return pd.DataFrame(rows, columns=["start", "stop", "label"])
 
 

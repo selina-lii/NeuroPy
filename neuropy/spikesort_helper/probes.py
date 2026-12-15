@@ -45,8 +45,9 @@ def group(source: str, maker: str, name: str) -> pi.ProbeGroup:
         g = pi.ProbeGroup()
         g.add_probe(pi.get_probe(maker, name))
         return g
-    f = KWIK / maker / f"{name}.prb"
-    if not f.exists():
+    # a file of the user's own: *maker* is its folder
+    f = (Path(maker) if source == "file" else KWIK / maker) / f"{name}.prb"
+    if source == "kwikteam" and not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
         urlretrieve(KWIK_RAW + f"{maker}/{name}.prb".replace(" ", "%20"), f)
     return pi.read_prb(f)
@@ -60,12 +61,16 @@ def shanks(g: pi.ProbeGroup, source: str) -> list:
     return [(p, np.ones(p.get_contact_count(), bool)) for p in g.probes]
 
 
+def stacked(xs: list) -> bool:
+    return len(xs) > 1 and all(a.min() <= b.max() and b.min() <= a.max() for a, b in zip(xs, xs[1:]))
+
+
 def measured(g: pi.ProbeGroup, source: str, name: str) -> Dims:
     sh = shanks(g, source)
     steps = np.concatenate([np.diff(np.sort(p.contact_positions[m, 1])) for p, m in sh])
     xs = [p.contact_positions[m, 0] for p, m in sh]
-    # kwikteam stacks shanks end to end: only the name can tell their pitch
-    pitch = pitch_of(name) if source == "kwikteam" else float(np.median(np.diff([x.mean() for x in xs]))) if len(sh) > 1 else None
+    # shanks stacked end to end: only the name can tell their pitch
+    pitch = pitch_of(name) if stacked(xs) else float(np.median(np.diff([x.mean() for x in xs]))) if len(sh) > 1 else None
     return Dims(pitch=pitch, spacing=float(np.median(steps[steps > 0])) if (steps > 0).any() else None,
                 stagger=float(np.median([np.ptp(x) for x in xs])))
 
@@ -102,14 +107,14 @@ def drawn(g: pi.ProbeGroup, source: str) -> dict:
     return dict(xy=np.concatenate([p.contact_positions[m] for p, m in sh]).tolist(),
                 shank=[str(i) for i, (_, m) in enumerate(sh) for _ in range(m.sum())],
                 channel=[int(c) for p, m in sh for c in p.device_channel_indices[m]],
-                stacked=len(sh) > 1 and all(a.min() <= b.max() and b.min() <= a.max() for a, b in zip(xs, xs[1:])))
+                stacked=stacked(xs))
 
 
 def layout(source: str, maker: str, name: str, d: Dims, wiring: str | None = None) -> dict:
     g = group(source, maker, name)
     guess = measured(g, source, name)
     # a stacked .prb takes its named pitch unless told otherwise
-    if source == "kwikteam" and d.pitch is None:
+    if stacked([p.contact_positions[m, 0] for p, m in shanks(g, source)]) and d.pitch is None:
         d = d.model_copy(update=dict(pitch=guess.pitch))
     g = wired(shaped(g, source, d), source, wiring)
     lib = source == "probeinterface"
@@ -124,7 +129,7 @@ def opened(path: str) -> dict:
 
 def save(source: str, maker: str, name: str, path: str, d: Dims, wiring: str | None = None) -> str:
     g = group(source, maker, name)
-    if source == "kwikteam" and d.pitch is None:
+    if stacked([p.contact_positions[m, 0] for p, m in shanks(g, source)]) and d.pitch is None:
         d = d.model_copy(update=dict(pitch=pitch_of(name)))
     g = wired(shaped(g, source, d), source, wiring)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
