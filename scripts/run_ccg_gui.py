@@ -1,9 +1,7 @@
 #!/usr/bin/env python
-"""Standalone CCG Review GUI launcher.
-python scripts/run_ccg_gui.py
-Separate process so app.exec() never blocks a Jupyter kernel's heartbeat.
-"""
+"""Standalone CCG Review GUI launcher: python scripts/run_ccg_gui.py [--project P] [--session S] [--data DIR]; a separate process so app.exec() never blocks a Jupyter kernel."""
 from __future__ import annotations
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -11,10 +9,14 @@ import PySide6
 from neuropy.analyses.ms_connectivity import (build_project, open_project,
                                               projects_on_disk)
 
-# --- CONFIG (edit these) ----------------------------------------------------
-CONFIG  = None           # None = reopen last-used project, or e.g. 'test2'
-SESSION = None           # None = restore last-used, or e.g. 'RatK_Day2'
-# ----------------------------------------------------------------------------
+ap = argparse.ArgumentParser(description=__doc__)
+ap.add_argument('--project', help="project to open (default: the last used), e.g. 'test2'")
+ap.add_argument('--session', help="session to show (default: the last used), e.g. 'RatK_Day2'")
+ap.add_argument('--data', help='sessions root that notebooks/subjects.py reads (default: ~/Documents/ms_synchrony/bapun)')
+# known args only: jitter's spawned workers re-import this file under their own argv
+ARGS = ap.parse_known_args()[0]
+if ARGS.data:
+    os.environ['MS_SYNCHRONY_DATA'] = str(Path(ARGS.data).expanduser().resolve())
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'notebooks'))
 import subjects  # noqa: E402  notebooks/subjects.py registers the sessions
@@ -47,8 +49,8 @@ if __name__ == '__main__':
             raise SystemExit("No project to open.")
         _, cd, _ = build_project(*spec)
     else:
-        _, cd, _ = open_project(CONFIG or UIStates.last_project() or None, sess)
-    ui = CCGReviewUI.launch(cd, SESSION)
+        _, cd, _ = open_project(ARGS.project or UIStates.last_project() or None, sess)
+    ui = CCGReviewUI.launch(cd, ARGS.session)
     explore.install(ui)
     ui.raise_()
     app.exec()

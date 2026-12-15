@@ -217,7 +217,7 @@ from neuropy.io.datasets.bapun import ProcessData
 class Group:
     tag = None
     import os
-    basedir = Path(os.path.expanduser("~/Documents/ms_synchrony/bapun"))
+    basedir = Path(os.environ.get("MS_SYNCHRONY_DATA", os.path.expanduser("~/Documents/ms_synchrony/bapun")))
     # basedir = Path("/data/Clustering/sessions/")
 
     def _process(self, rel_path, use_relaligned_pos=False):
