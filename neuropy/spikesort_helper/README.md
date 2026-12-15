@@ -51,12 +51,8 @@ The neuromap start screen offers **spike sorting helper** beside the projects, i
 gap before it, beside a strip of each channel's spread through the piece. A piece flat on every channel is marked dead
 and starts unticked. Join writes the ticked pieces into `joined/` as above.
 
-**Probe geometry**: search probeinterface's library by
-brand or name, see the contacts by shank, pick a headstage wiring (else contact order) and save a `.prb` (one channel
-group per shank) to a folder. Two sources: probeinterface's library and kwikteam/probes (`.prb` files wired as
-published); **read .prb…** adds a file of your own to the list, previewed, re-laid and edited the same way. kwikteam stacks shanks end to end; a NeuroNexus name (`A4x8-5mm-100-200-177`) gives the shank pitch,
-else type one. Shank pitch, site spacing and column offset re-lay any picked probe; empty keeps its own. The code stays here: `web/` is symlinked as `neuromap/web/plugins/spikesort`, and
-`neuromap/pyproject.toml` registers `server.py` with neuromap (`pip install --no-deps -e neuromap`). The library
-listing is cached in `~/.config/probeinterface/library/catalog.json`; `GET /api/spikesort/probes?refresh=true` relists it.
+**Probe geometry** is its own module, [probemaker](../../../probemaker) (beside NeuroPy; `--probemaker DIR` in
+`scripts/run_inspo_gui.py`), shown here as this branch and runnable on its own as a web page. The code stays here:
+`web/` is linked in as `neuromap/web/plugins/spikesort`, and neuromap's `plugins.json` names `server.py`.
 
 Tests: `cd tests/spikesort_helper && pytest` (a fake Open Ephys tree, `fake_oe.py`).

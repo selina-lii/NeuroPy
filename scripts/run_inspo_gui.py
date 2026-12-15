@@ -12,6 +12,7 @@ import webbrowser
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('--neuromap', type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2] / 'neuromap', help='neuromap checkout (default: beside NeuroPy)')
 ap.add_argument('--neuropy', help='NeuroPy checkout for the API (default: beside neuromap)')
+ap.add_argument('--probemaker', help='probemaker checkout, the probe geometry module (default: beside neuromap)')
 ap.add_argument('--python', help='Python with NeuroPy installed (default: ~/miniforge3/envs/NeuroPy2/bin/python, else python3)')
 ARGS = ap.parse_args()
 NEUROMAP = ARGS.neuromap.resolve()
@@ -67,7 +68,10 @@ def stop(proc):
 if __name__ == '__main__':
     clean()
     server = start_server(None)
-    web = subprocess.Popen(['npm', 'run', 'dev'], cwd=NEUROMAP / 'web', start_new_session=True)
+    if not (NEUROMAP / 'web' / 'node_modules').exists():
+        subprocess.run(['npm', 'install'], cwd=NEUROMAP / 'web', check=True)
+    web_env = {**os.environ, **{f'{k.upper()}_ROOT': str(pathlib.Path(getattr(ARGS, k)).resolve()) for k in ('neuropy', 'probemaker') if getattr(ARGS, k)}}
+    web = subprocess.Popen(['npm', 'run', 'dev'], cwd=NEUROMAP / 'web', start_new_session=True, env=web_env)
     try:
         while not up(f'http://localhost:{WEB_PORT}'):
             time.sleep(0.5)
