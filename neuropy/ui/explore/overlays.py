@@ -60,6 +60,8 @@ class NetworkFlash(QWidget):
         self.pos = {}
         self.neurons, self.colors, self.spikes = [], [], []
         self.edges = []   # (a, b, rgb, PairEvents)
+        self.lags = None   # highlighted lag range in ms; None lights nothing
+        self.lit = []   # per edge, its spike pairs inside the lag range
         self.n_level = np.zeros(0)
         self.e_level = np.zeros(0)
         self.regrab = QTimer(self)
@@ -97,9 +99,16 @@ class NetworkFlash(QWidget):
             (a, b, _EXTRA_EDGE_RGB,
              PairEvents.build(trains[a], trains[b], bin_size, n_bins, sampling_rate))
             for a, b in combinations(self.neurons, 2) if {a, b} != {ref, tgt}]
+        self.set_lags(self.lags)
         self.n_level = np.zeros(len(self.neurons))
         self.e_level = np.zeros(len(self.edges))
         self.update()
+
+    def set_lags(self, lags) -> None:
+        self.lags = lags
+        lo, hi = lags or (np.inf, -np.inf)
+        self.lit = [(lag >= lo) & (lag <= hi) for lag in
+                    ((ev.bins - ev.n_bins // 2) * ev.bin_size * 1e3 for *_, ev in self.edges)]
 
     def locate(self) -> None:
         """Re-snapshot the network and read neuron positions off its scatter spots."""
@@ -120,7 +129,8 @@ class NetworkFlash(QWidget):
     def advance(self, t0: float, t1: float) -> None:
         """Decay, then relight what fired in (t0, t1]."""
         fired_n = [np.searchsorted(s, t1, side='right') > np.searchsorted(s, t0, side='right') for s in self.spikes]
-        fired_e = [np.searchsorted(e[3].times, t1, side='right') > np.searchsorted(e[3].times, t0, side='right') for e in self.edges]
+        fired_e = [np.searchsorted(t, t1, side='right') > np.searchsorted(t, t0, side='right')
+                   for t in (e[3].times[m] for e, m in zip(self.edges, self.lit))]
         self.n_level = np.where(fired_n, 1.0, np.maximum(self.n_level - self.DECAY, 0))
         self.e_level = np.where(fired_e, 1.0, np.maximum(self.e_level - self.DECAY, 0))
         self.update()

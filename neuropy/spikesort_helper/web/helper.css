@@ -1,0 +1,40 @@
+.ssh { display: flex; flex-direction: column; height: 100vh; }
+.ssh .menubar b { margin-left: 8px; }
+.ssh-probes { flex: 1; display: flex; gap: 16px; padding: 12px; min-height: 0; }
+.ssh-list { width: 340px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.ssh-scroll { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.ssh-scroll button { text-align: left; border-color: transparent; background: none; }
+.ssh-scroll button.on { background: var(--accent); color: #fff; }
+.ssh-maker { opacity: 0.6; font-size: 11px; }
+.ssh-detail { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 660px; }
+.ssh-detail label { display: flex; gap: 8px; align-items: center; }
+.ssh-detail label input, .ssh-detail label select { flex: 1; }
+.ssh-probe { height: 55vh; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.ssh-probe polygon { fill: var(--chip); stroke: var(--muted); stroke-width: 2; }
+.ssh-saved { color: var(--muted); word-break: break-all; }
+.ssh-dims { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-height: 28px; }
+.ssh-dims label { display: flex; gap: 6px; align-items: center; }
+.ssh-dims input { width: 70px; }
+.ssh-note { color: var(--muted); font-size: 12px; }
+.ssh-scroll button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.ssh-canvas { outline: none; cursor: crosshair; }
+.ssh-canvas pattern circle { fill: var(--muted); }
+.ssh-site { cursor: grab; }
+.ssh-copy { fill: var(--muted); opacity: 0.5; pointer-events: none; }
+.ssh-edit { stroke: var(--line); }
+.ssh-list[hidden] { display: none; }
+.editing .ssh-detail { max-width: none; }
+.editing .ssh-probe { flex: 1; height: auto; min-height: 300px; }
+.ssh-outline { fill: none; stroke: var(--fg); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.ssh-outline.copy { stroke: var(--muted); opacity: 0.6; }
+.ssh-corner { fill: var(--panel); stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: grab; }
+.ssh-corner.on { fill: #e45756; }
+.seg button.on { background: var(--accent); color: #fff; }
+.ssh-dims label input { flex: none; width: 64px; }
+.ssh-ch { font-size: 7px; fill: var(--fg); dominant-baseline: middle; pointer-events: none; }
+.ssh-site circle { fill: #4c78a8; }
+.ssh-site.on circle { fill: #f58518; }
+.ssh-site.twice circle { fill: #e45756; }
+.ssh-copy circle { fill: var(--muted); }
+.ssh-bad { color: #e45756; }
+.ssh-list .ssh-dims input { flex: 1; width: auto; }

@@ -1,0 +1,64 @@
+{
+  "groups": {
+    "P1": "#ffb3b3",
+    "P2": "#ffd9b3",
+    "P3": "#b3ffb3",
+    "P4": "#8fb3ff",
+    "SD1": "#ffb3b3",
+    "SD2": "#ffd9b3",
+    "RS1": "#b3ffb3",
+    "RS2": "#8fb3ff",
+    "pre": "#ffb3b3",
+    "maze": "#ffd9b3",
+    "post": "#b3ffb3",
+    "remaze": "#8fb3ff",
+    "NREM": "#b3b8f5",
+    "QW": "#f5dcae",
+    "AW": "#f7ad8a",
+    "REM": "#dfbaf5",
+    "ripple": "#9fb4d6",
+    "nonripple": "#e2e5ea",
+    "dec": "#7ccfdc",
+    "inc": "#f08cc4",
+    "C": "#f7b867",
+    "decrease": "#7ccfdc",
+    "increase": "#f08cc4",
+    "control": "#f7b867",
+    "PRE": "#ffb3b3",
+    "MAZE": "#ffd9b3",
+    "POST4": "#b3ffb3",
+    "REMAZE": "#8fb3ff"
+  },
+  "default": [
+    "#8FB3FF",
+    "#FFB3B3",
+    "#B3FFB3",
+    "#FFD9B3",
+    "#E0B3FF",
+    "#B3F0FF",
+    "#FFB3E6"
+  ],
+  "hours_ramp": [
+    "P1",
+    "P2",
+    "P3",
+    "P4"
+  ],
+  "lines": {
+    "P1": "#d6321f",
+    "P2": "#e2822e",
+    "P3": "#5ccf3a",
+    "P4": "#2050d8"
+  },
+  "labels": {
+    "increase": "#e0389e",
+    "decrease": "#2bb3c9",
+    "control": "#f29a2e"
+  },
+  "dot_shade": 0.6,
+  "dot_alpha": 0.5,
+  "ink": "black",
+  "band": "#eeeeee",
+  "surface": "white",
+  "panel": "white"
+}

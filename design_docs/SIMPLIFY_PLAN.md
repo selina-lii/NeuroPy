@@ -41,8 +41,8 @@ core — keep it especially terse.
 ## Safety net
 
 ```
-/Users/selinl/miniforge3/envs/NeuroPy2/bin/python tests/test_ccg_context_golden.py
-/Users/selinl/miniforge3/envs/NeuroPy2/bin/python tests/test_ccg_render_smoke.py
+~/miniforge3/envs/NeuroPy2/bin/python tests/test_ccg_context_golden.py
+~/miniforge3/envs/NeuroPy2/bin/python tests/test_ccg_render_smoke.py
 ```
 
 The golden test pins the **data**: 660 arrays over stored+extend paths, the

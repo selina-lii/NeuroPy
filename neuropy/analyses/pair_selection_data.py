@@ -12,6 +12,7 @@ backward compatibility.
 from __future__ import annotations
 
 import datetime
+import glob
 import hashlib
 import json
 import os
@@ -265,23 +266,24 @@ class RuleResults:
 
 
 class DerivedRule(JsonSavable):
-    """One condition on a pair: any of *values* matches; a neuron rule tests ref, tgt, either or both."""
+    """One condition on a pair: any of *values* matches (none, when *negate*); a neuron rule tests ref, tgt, either or both."""
 
-    PAIR_TAG, PAIR_LOCATION, PAIR_CONN, PAIR_SIGNIFICANCE, NEURON_TAG, NEURON_GROUP = (
-        'pair tag', 'pair location', 'pair conn type', 'pair significance', 'neuron tag', 'neuron group')
-    KINDS = (PAIR_TAG, PAIR_LOCATION, PAIR_CONN, PAIR_SIGNIFICANCE, NEURON_TAG, NEURON_GROUP)
+    PAIR_TAG, PAIR_LOCATION, PAIR_DISTANCE, PAIR_CONN, PAIR_SIGNIFICANCE, NEURON_TAG, NEURON_GROUP = (
+        'pair tag', 'pair location', 'pair distance', 'pair conn type', 'pair significance', 'neuron tag', 'neuron group')
+    KINDS = (PAIR_TAG, PAIR_LOCATION, PAIR_DISTANCE, PAIR_CONN, PAIR_SIGNIFICANCE, NEURON_TAG, NEURON_GROUP)
     VERDICTS = ('on', 'off')   # a significance rule's values; its name is the rule set
     NAMED = {PAIR_LOCATION: ('same channel', 'same shank')}   # kinds whose name picks what is compared
     SIDES = ('ref', 'tgt', 'either', 'both')
     EXCITABILITIES = ('E', 'I')
 
     def __init__(self, kind: str = PAIR_TAG, name: str = '', values: list = None,
-                 side: str = 'either'):
+                 side: str = 'either', negate: bool = False):
         JsonSavable.__init__(self)
         self.kind = kind
         self.name = name   # the neuron tag, or the location compared; pair tags name theirs in values
         self.values = list(values or [])
         self.side = side
+        self.negate = negate
 
     @staticmethod
     def split(kind: str) -> list:
@@ -289,17 +291,20 @@ class DerivedRule(JsonSavable):
         return kind.split(' ', 1)
 
     def __str__(self) -> str:
+        is_ = 'is not' if self.negate else 'is'
+        if self.kind == self.PAIR_DISTANCE:
+            return f"pair distance {is_} {self.values[0]:g}–{self.values[1]:g} µm"
         values = ' or '.join(group_display_name(v) for v in self.values)
         subject = 'pair' if self.kind.startswith('pair') else f"{self.side} neuron"
         what = self.name or self.split(self.kind)[1]
-        return f"{subject} {what} is {values}"
+        return f"{subject} {what} {is_} {values}"
         return state
 
     def set_renamed(self, old: str, new: str) -> 'DerivedRule':
         """This rule pointed at rule set *new* when it named *old*."""
         if self.kind != self.PAIR_SIGNIFICANCE or self.name != old:
             return self
-        return DerivedRule(self.kind, new, self.values, self.side)
+        return DerivedRule(self.kind, new, self.values, self.side, self.negate)
 
 
 @dataclass(frozen=True)
@@ -864,7 +869,12 @@ class DerivedGroups:
         return self.groups.members_in_groups(tags, sess)
 
     def _test(self, rule: DerivedRule, sess: str):
-        """The rule as a predicate on a (ref, tgt) of *sess*; pairs index neurons by position."""
+        """The rule as a predicate on a (ref, tgt) of *sess*."""
+        holds = self._holds(rule, sess)
+        return (lambda pair: not holds(pair)) if rule.negate else holds
+
+    def _holds(self, rule: DerivedRule, sess: str):
+        """The rule's positive form as a predicate; pairs index neurons by position."""
         neurons = self.cd.nd.neurons_for(Key(session=sess))
         if rule.kind == DerivedRule.PAIR_TAG:
             return self._pair_tagged(rule.values, sess).__contains__
@@ -877,6 +887,9 @@ class DerivedGroups:
         if rule.kind == DerivedRule.PAIR_LOCATION:
             where = neurons.peak_channels if rule.name == 'same channel' else neurons.shank_ids
             return lambda pair: ('yes' if where[pair[0]] == where[pair[1]] else 'no') in rule.values
+        if rule.kind == DerivedRule.PAIR_DISTANCE:
+            xy, (lo, hi) = self.cd.nd.positions(Key(session=sess)), rule.values
+            return lambda pair: lo <= np.hypot(*(xy[pair[0]] - xy[pair[1]])) <= hi
         if rule.kind == DerivedRule.NEURON_GROUP:   # members are ids, pairs positions
             hit = np.isin(neurons.neuron_ids,
                           [m[0] for m in self.sd.neuron_groups.members_in_groups(rule.values, sess)])
@@ -961,6 +974,43 @@ class SelectionDataset(JsonSavable, Autosave):
         self.seg_groups.dirty = False
         self.save_roster()
 
+    def save_snapshot(self, name: str) -> None:
+        """Every loaded session and the neuron tags under *name*; "latest" overwrites the latest files."""
+        suffix = '' if name == 'latest' else f'__{name}'
+        self.mirror_groups_into_tags()
+        for sd in self.sessions.values():
+            if sd.save_path():
+                sd.save(path=f"{sd.save_path()}{suffix}")
+        self.neuron_groups.save(path=f"{self.neuron_groups.save_path()}{suffix}")
+        if not suffix:
+            self.save()
+
+    def snapshots(self) -> dict:
+        """Named snapshot -> the plan sessions saved under it, as ``<session>__<name>.json``."""
+        out = {}
+        for sess in self.cd.sessions:
+            for f in glob.glob(os.path.join(glob.escape(self.save_dir), f"{glob.escape(sess)}__*.json")):
+                out.setdefault(os.path.basename(f)[len(sess) + 2:-5], []).append(sess)
+        return out
+
+    def load_snapshot(self, name: str) -> None:
+        """Every session saved under *name* and its neuron tags, in place of what is in memory; the latest files stay as they are."""
+        for sess in self.snapshots().get(name, []):
+            sel = SelectionData(save_dir=self.save_dir)
+            sel.load(os.path.join(self.save_dir, f"{sess}__{name}"))
+            if not sel.selections:
+                continue
+            sel._nd_key = next(iter(sel.selections)).nd()
+            self.sessions[sel._nd_key] = sel
+            for gname in list(self.groups.registry):
+                for pair in list(self.groups.pairs_in_group(gname, sess)):
+                    self.groups.discard_from_group(gname, sess, pair)
+            self._indexed.discard(sess)
+            self.ensure_groups_loaded_for([sess])
+        path = f"{self.neuron_groups.save_path()}__{name}"
+        if os.path.isfile(path + '.json'):
+            self.neuron_groups.load(path)
+
     def saved_sessions(self) -> list:
         """Plan sessions that have a selection file on disk — the roster, scanned."""
         return [s for s in self.cd.sessions
@@ -1028,6 +1078,30 @@ class SelectionDataset(JsonSavable, Autosave):
         """Store a hand-set peak with the pair's tags; written by the next save."""
         bucket = self.get_selection_by_session(key).selections[key.ptr()]
         bucket.tags.setdefault(tuple(pair), {})['peak'] = {'center': float(center_ms), 'edge': float(edge_ms)}
+        bucket._dirty = True
+
+    def clear_peak_label(self, key: Key, pair: tuple) -> None:
+        """Drop a pair's hand-set peak; written by the next save."""
+        bucket = self.get_selection_by_session(key).selections[key.ptr()]
+        bucket.tags.get(tuple(pair), {}).pop('peak', None)
+        bucket._dirty = True
+
+    def latency(self, key: Key, pair: tuple) -> float | None:
+        """The hand-set latency in ms for a pair of ptr *key*, or None."""
+        return self.get_selection_by_session(key).selections[key.ptr()].tags.get(tuple(pair), {}).get('latency')
+
+    def set_latency(self, key: Key, pair: tuple, ms: float) -> None:
+        """Store a hand-set synaptic latency with the pair's tags."""
+        bucket = self.get_selection_by_session(key).selections[key.ptr()]
+        bucket.tags.setdefault(tuple(pair), {})['latency'] = float(ms)
+        bucket._dirty = True
+
+    def clear_latency(self, key: Key, pair: tuple) -> None:
+        bucket = self.get_selection_by_session(key).selections[key.ptr()]
+        tags = bucket.tags.get(tuple(pair), {})
+        tags.pop('latency', None)
+        if not tags:
+            bucket.tags.pop(tuple(pair), None)   # an empty entry would save as a tagged pair
         bucket._dirty = True
 
     def peak_calls(self, key: Key, pair: tuple) -> list:

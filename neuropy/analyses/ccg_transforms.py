@@ -7,6 +7,7 @@ from scipy.stats import poisson
 from scipy import ndimage
 from statsmodels.stats.multitest import multipletests
 from neuropy.analyses.jitter import compute_jbsi, JitterConfig
+from neuropy.plugins import stored_baselines
 
 def _ratio(num, den):
     """num/den, NaN where the denominator is empty: no baseline is unknown, not dominance."""
@@ -123,6 +124,23 @@ class CCGNorm:
         return CCGNorm.deconv_autocorr(ccg, *acgs) if acgs else ccg
 
     @staticmethod
+    def scale(ccg_raw, ref, tgt, active_norms, neurons=None, custom_time_hours=None) -> np.ndarray:
+        """Per-pair divisor the active norms put on a CCG (last axis = bins)."""
+        if NormalizeBy.TOTAL_AREA in active_norms:   # the scaled CCG's area cancels every other factor
+            return np.maximum(np.sum(np.abs(np.asarray(ccg_raw, dtype=float)), axis=-1), 1e-12)
+        f = np.ones(np.shape(ccg_raw)[:-1])
+        if NormalizeBy.REF_FRATE in active_norms and neurons is not None:
+            f = f * np.maximum(neurons.firing_rate[ref], 1e-12)
+        if NormalizeBy.TARGET_FRATE in active_norms and neurons is not None:
+            f = f * np.maximum(neurons.firing_rate[tgt], 1e-12)
+        if custom_time_hours is not None:
+            if NormalizeBy.TIME_SPAN in active_norms:
+                f = f * float(custom_time_hours)
+            if NormalizeBy.TIME_SECOND in active_norms:
+                f = f * float(custom_time_hours) * 3600.0
+        return f
+
+    @staticmethod
     def apply(ccg_raw, ccg_null_raw, ref, tgt,
               active_norms, neurons=None, custom_time_hours=None,):
         """Return (ccg, ccg_null) with active normalizations applied (copies).
@@ -132,31 +150,10 @@ class CCGNorm:
         broadcast over the bin axis."""
         if not active_norms:
             return ccg_raw, ccg_null_raw
-        ccg = ccg_raw.copy().astype(float)
-        ccg_null = ccg_null_raw.copy().astype(float) if ccg_null_raw is not None else None
-
-        def _div(factor):
-            nonlocal ccg, ccg_null
-            factor = np.maximum(np.asarray(factor, dtype=float), 1e-12)
-            if factor.ndim > 0:
-                factor = factor[..., None]  # broadcast over bins
-            ccg = ccg / factor
-            if ccg_null is not None:
-                ccg_null = ccg_null / factor
-
-        if NormalizeBy.REF_FRATE in active_norms and neurons is not None:
-            _div(neurons.firing_rate[ref])
-        if NormalizeBy.TARGET_FRATE in active_norms and neurons is not None:
-            _div(neurons.firing_rate[tgt])
-        if NormalizeBy.TIME_SPAN in active_norms or NormalizeBy.TIME_SECOND in active_norms:
-            if custom_time_hours is not None:
-                et = float(custom_time_hours)
-                if NormalizeBy.TIME_SPAN in active_norms:
-                    _div(et)
-                if NormalizeBy.TIME_SECOND in active_norms:
-                    _div(et * 3600.0)
-        if NormalizeBy.TOTAL_AREA in active_norms:
-            _div(np.sum(np.abs(ccg), axis=-1))
+        factor = CCGNorm.scale(ccg_raw, ref, tgt, active_norms, neurons, custom_time_hours)
+        factor = factor[..., None] if factor.ndim else factor
+        ccg = ccg_raw / factor
+        ccg_null = ccg_null_raw / factor if ccg_null_raw is not None else None
         if NormalizeBy.BASELINE in active_norms and ccg_null is not None:
             ccg -= ccg_null
             ccg_null = np.zeros_like(ccg, dtype=float)
@@ -186,6 +183,8 @@ class ConnectionStrength:
                                                     bin_size_eff=bin_size_eff)
         if method == 'jitter':
             return ConnectionStrength.baseline_jitter(ccg, ccg_null, conf)
+        if method in stored_baselines():   # its fit draws on its own axis; whatever needs these bins reads conv
+            return ConnectionStrength.baseline_conv(ccg, ccg_null, conf, bin_size_eff=bin_size_eff)
         if method == 'tailed':
             src = getattr(conf, 'tail_source', 'bins')
             source = (None if src == 'bins'
@@ -193,7 +192,9 @@ class ConnectionStrength:
                                                        bin_size_eff=bin_size_eff))
             return ConnectionStrength.baseline_tail(ccg, conf, bin_size_eff=bin_size_eff,
                                                     source=source)
-        return ConnectionStrength.baseline_global(ccg, ccg_null, conf)
+        if method == 'global':
+            return ConnectionStrength.baseline_global(ccg, ccg_null, conf)
+        raise ValueError(f"no baseline method {method!r}")
 
     @staticmethod
     def baseline_conv(ccg, ccg_null=None, conf=None, *, bin_size_eff=None):
@@ -553,6 +554,7 @@ class ConnStrengthConfig:
     max_lag_bin: int | None = None
     off_mode: str = 'flag'   # 'flag' (CS untouched) | 'zero' | 'binarize'
     tail_extend: str = ''    # extend set whose wider window the tailed baseline reads; '' = native
+    baseline_store: str = ''   # the fit store a stored baseline's CS reads; '' = its own
 
 
 @dataclass(frozen=True, slots=True)

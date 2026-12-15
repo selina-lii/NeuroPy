@@ -5,6 +5,7 @@ Takes data, never widgets; the frontend calls in and reads results back.
 from __future__ import annotations
 
 import ast
+import collections
 import datetime
 import json
 import pathlib
@@ -19,14 +20,17 @@ from scipy import stats as _sp
 import pingouin as pg
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.multitest import multipletests
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
 
 from neuropy.ui.app_state import _ALL_SEGS, ALL_PAIRS, FAMILY_PREFIX, DisplayConfig
 from neuropy.ui.pair_selection_panel import SelectionData
 from neuropy.analyses.neurons_dataset import Key
-from neuropy.analyses.ccg_transforms import ConnStrengthConfig, NormalizeBy
+from neuropy.analyses.ccg_transforms import CCGNorm, ConnStrengthConfig, NormalizeBy
 from neuropy.analyses.peak_cs import pair_peak_cs
 from neuropy.analyses.utils import _compact_json_str, JsonSavable, is_derived_group
 from neuropy.analyses.pair_selection_data import DerivedRule
+from neuropy.plugins import stored_baselines
 from neuropy.utils.data_storage_util import atomic_write_json
 
 _BAR_COLORS = ['#8FB3FF', '#FFB3B3', '#B3FFB3', '#FFD9B3', '#E0B3FF',
@@ -79,10 +83,11 @@ def adjust_pvals(p_raw: list, label: str) -> list:
 
 
 TEST_TYPES = ("Independent t-test", "Pairwise t-test",
-              "One-way ANOVA + Tukey", "Repeated-measures ANOVA")
+              "One-way ANOVA + Tukey", "Welch's ANOVA + Games-Howell", "Repeated-measures ANOVA", "Logistic regression (CS > 0)")
 # test -> how many groups it accepts; None = any number above the minimum
 TEST_N_GROUPS = {"Independent t-test": (2, 2), "Pairwise t-test": (2, 2),
-                 "One-way ANOVA + Tukey": (3, None), "Repeated-measures ANOVA": (3, None)}
+                 "One-way ANOVA + Tukey": (3, None), "Welch's ANOVA + Games-Howell": (3, None),
+                 "Repeated-measures ANOVA": (3, None), "Logistic regression (CS > 0)": (2, None)}
 
 
 @dataclass
@@ -100,6 +105,10 @@ class StatsTestConfig(JsonSavable):
     greenhouse_geisser: bool = False   # repeated-measures ANOVA: sphericity-corrected omnibus p and df
     thin: int = 0   # test this many randomly sampled pairs; 0 = all
     thin_seed: int = 0   # drawn per run, saved so a result reproduces its sample
+    exclude_zero: bool = False
+    unit: str = 'pairs'   # what a value belongs to: 'pairs', or the 'ref', 'tgt' or 'both' neurons of a row's pairs
+    in_rows_min: int = 0   # keep pairs on in at least this many rows; 0 = no bound
+    in_rows_max: int = 0
 
     @property
     def alternative(self) -> str:
@@ -114,6 +123,8 @@ class _ViewConfig(JsonSavable):
     violin: bool = False
     outliers: bool = True
     sig_brackets: bool = False
+    sig_inside: bool = False   # brackets inside the axes, above the data
+    trend: bool = False   # 0.05 ≤ p < 0.10 marked ~
     show_n: bool = True
     wh_ratio: str = '3:1'
 
@@ -203,6 +214,7 @@ class Metric:
     norm: NormMode | None = None
     off_mode: str = 'flag'   # 'binarize' reports the on/off label rather than the CS value
     changes: bool = False    # count pairs rising / falling between consecutive rows instead of testing
+    log_shift: float | None = None   # a fixed log-transform offset; None = fitted to the values
 
 
 METRICS: dict[str, Metric] = {
@@ -212,7 +224,7 @@ METRICS: dict[str, Metric] = {
     "CS norm (% change)":     Metric("conn_strength", highres=True, norm="pct"),
     "CS norm (geometric)":    Metric("conn_strength", highres=True, norm="geom"),
     "Ref Firing Rate":        Metric("ref_firing_rate"),
-    "Tgt Firing Rate":        Metric("tgt_firing_rate"),
+    "Tgt Firing Rate":        Metric("tgt_firing_rate", log_shift=1.0),
     "Baseline":               Metric("baseline"),
     "Peak Width":             Metric("conn_strength", enabled=False),
     "Peak Center":            Metric("conn_strength", enabled=False),
@@ -243,6 +255,7 @@ class StatsTestBackend:
         self.sd = sd
         self.display = display if display is not None else DisplayConfig()
         self.rows: list[RowConfig] = []
+        self.universal_rules: list[DerivedRule] = []   # every row's pairs meet these too
         self._next_id = 1
         self.test_config = StatsTestConfig()
         self.view_config = _ViewConfig()
@@ -251,6 +264,7 @@ class StatsTestBackend:
         self.missing_segments: dict[str, set] = {}   # segment → sessions it was never computed for
         self.tail_sources: dict[tuple, tuple] = {}   # (session, segment, resolution) → (n extended, n native, extend range)
         self.peak_fallbacks: dict[tuple, tuple] = {}   # (session, segment, resolution) → (n fell back to the test window, n)
+        self.unfitted: dict[tuple, tuple] = {}   # (session, segment, resolution) → (n pairs with no stored fit, n, the method's label)
 
     @property
     def norms(self) -> set:
@@ -413,8 +427,36 @@ class StatsTestBackend:
     @staticmethod
     def is_matched(test_type: str, dtype: str) -> bool:
         """True when the test compares the same pair across groups (paired/RM/CS-norm)."""
-        return (test_type in ("Pairwise t-test", "Repeated-measures ANOVA")
+        return (test_type in ("Pairwise t-test", "Repeated-measures ANOVA", "Logistic regression (CS > 0)")
                 or bool(METRICS[dtype].norm))
+
+    @staticmethod
+    def to_neurons(rows: list, unit: str) -> list:
+        """Each row's pairs folded onto their *unit* neurons, one value each: the mean of its pairs' (a rate is the neuron's own)."""
+        out = []
+        for g in rows:
+            at = collections.defaultdict(list)
+            for j, p in enumerate(g.get('pairs', [])):
+                k = SelectionData.as_pair_key(p)
+                for n in {'ref': (k.ref,), 'tgt': (k.tgt,)}.get(unit, (k.ref, k.tgt)):
+                    at[Key.pair(k.session, n, n)].append(j)   # a neuron is its self-pair, so rows match it as they match a pair
+            keys = sorted(at, key=lambda k: k.pair_sort_key())
+            mean = lambda f: [float(np.mean([g[f][j] for j in at[k]])) for k in keys]
+            out.append(dict(g, pairs=keys, vals=mean('vals'), **({'raw': mean('raw')} if 'raw' in g else {}),
+                            **({'on': [int(any(g['on'][j] for j in at[k])) for k in keys]} if 'on' in g else {})))
+        return out
+
+    @staticmethod
+    def keep_present(rows: list, exclude_zero: bool, lo: int, hi: int, by_ref_tgt: bool = False) -> list:
+        """Zeros dropped when asked, then only pairs on in *lo*..*hi* rows (0 = unbounded); a row without verdicts counts a value as on."""
+        _id = lambda p: (lambda k: (k.ref, k.tgt) if by_ref_tgt else k)(SelectionData.as_pair_key(p))
+        if exclude_zero:
+            rows = [StatsTestBackend.drop_indices(g, [j for j, v in enumerate(g.get('vals', [])) if v == 0]) for g in rows]
+        if not (lo or hi):
+            return rows
+        count = collections.Counter(i for g in rows for i in {_id(p) for p, on in zip(g.get('pairs', []), g.get('on') or [1] * len(g.get('pairs', []))) if on})
+        ok = lambda p: count[_id(p)] >= lo and (not hi or count[_id(p)] <= hi)
+        return [StatsTestBackend.drop_indices(g, [j for j, p in enumerate(g.get('pairs', [])) if not ok(p)]) for g in rows]
 
     @staticmethod
     def thin_rows(rows: list, n: int, matched: bool, by_ref_tgt: bool = False, seed: int = 0) -> list:
@@ -490,6 +532,7 @@ class StatsTestBackend:
         self.missing_segments = {}
         self.tail_sources = {}
         self.peak_fallbacks = {}
+        self.unfitted = {}
         all_sessions = self.sessions_for()
         self.sd.ensure_groups_loaded_for(all_sessions)
         self.ensure_loaded()
@@ -501,14 +544,21 @@ class StatsTestBackend:
             rows_at_res = [r for r in rows
                            if resolution in (r.resolution or self.available_resolutions())]
             collected = [self.collect_row(r, resolution) for r in rows_at_res]
+            empty = [g['name'] for g in collected if not g['vals']]
+            if empty and self.unfitted:
+                raise ValueError(f"no values in row(s) {', '.join(empty)}\n{self.section_unfitted()}")
             cfg = self.test_config
             nonparam = cfg.nonparametric
             tt = cfg.test_type or self.infer_test_type(len(collected), dtype)
+            if cfg.unit != 'pairs':
+                collected = self.to_neurons(collected, cfg.unit)
+            collected = self.keep_present(collected, cfg.exclude_zero, cfg.in_rows_min, cfg.in_rows_max, by_ref_tgt=bool(METRICS[dtype].norm))
             if cfg.thin:
                 collected = self.thin_rows(collected, cfg.thin, self.is_matched(tt, dtype), by_ref_tgt=bool(METRICS[dtype].norm),
                                            seed=cfg.thin_seed)
             # one shift from every collected value, so outliers, test and plot share a scale
-            shift = (self.log_shift(collected) if cfg.log_transform and not METRICS[dtype].norm
+            fixed = METRICS[dtype].log_shift
+            shift = ((self.log_shift(collected) if fixed is None else fixed) if cfg.log_transform and not METRICS[dtype].norm
                      and any(len(g.get('vals', [])) for g in collected) else None)
             outliers = {i: self.outlier_indices(g) for i, g in enumerate(self.log_rows(collected, shift))}
             orig = collected if cfg.remove_outliers else None
@@ -524,10 +574,12 @@ class StatsTestBackend:
                 res = {}
             elif (bad := self.check_test_type(tt, len(collected))):
                 res = {'error': bad}
+            elif tt == "Logistic regression (CS > 0)":
+                res = self.run_logistic(collected, cfg.post_hoc, cfg.p_adjust)
             elif tt == "Repeated-measures ANOVA":
                 res = self.run_rm_anova(tested, nonparam, cfg.post_hoc, cfg.p_adjust, cfg.greenhouse_geisser)
-            elif tt == "One-way ANOVA + Tukey":
-                res = self.run_anova(tested, nonparam, cfg.post_hoc, cfg.p_adjust)
+            elif tt in ("One-way ANOVA + Tukey", "Welch's ANOVA + Games-Howell"):
+                res = self.run_anova(tested, nonparam, cfg.post_hoc, cfg.p_adjust, welch=tt.startswith("Welch"))
             elif (norm := METRICS[dtype].norm):
                 res = self.run_cs_norm(collected[0], collected[1], norm)
             else:
@@ -548,7 +600,7 @@ class StatsTestBackend:
         sessions  = cfg.sessions or self.available_sessions()
         conn_types = cfg.conn_types or ['']
         seg_names = cfg.segments or [_ALL_SEGS]
-        rules     = cfg.rules
+        rules     = cfg.rules + self.universal_rules
         dtype     = cfg.data_type
         m = METRICS[dtype]
         merged: dict[Key, float] = {}
@@ -567,6 +619,8 @@ class StatsTestBackend:
                     try:
                         vals_map = self.get_cs_values_for_sess(ptr_key, resolution, seg_name,
                                                                rules, m.off_mode)
+                        if self.display.cs_nonneg:
+                            vals_map = {k: 0.0 if v < 0 else v for k, v in vals_map.items()}
                         for k, v in self.cs_verdicts_for_sess(ptr_key, resolution, seg_name, rules).items():
                             verdicts.setdefault(k, v)
                     except FileNotFoundError:
@@ -619,6 +673,21 @@ class StatsTestBackend:
         data = self.cd.ccg_for(data_key)
         return data_key, (data if data is not None and getattr(data, array) is not None else None)
 
+    def value_interval(self, k: Key, segments: list, dtype: str, resolution: str) -> list | None:
+        """A stored CS value's CI in the value's own units, its fit's interval scaled as the estimate was; None without one."""
+        d = self.display
+        stored = stored_baselines().get(d.baseline_method)
+        if dtype != 'Conn Strength' or stored is None or d.cs_peak_mode != 'off' or len(segments) > 1:
+            return None
+        seg = segments[0] if segments else _ALL_SEGS
+        interval = stored.interval(self.cd, str(k.session), k.ref, k.tgt, seg, d.baseline_store)
+        if interval is None:
+            return None
+        data_key, data = self._seg_data(k, resolution, seg, 'ccg')
+        scale = float(CCGNorm.scale(data.ccg[self.cd.segment_index(data_key, seg)][k.ref, k.tgt], k.ref, k.tgt, self.norms,
+                                    self.cd.nd.neurons_for(data_key), self.cd.time_hours_for(data_key, seg)))
+        return [max(x / scale, 0.0) if d.cs_nonneg else x / scale for x in interval]
+
     def get_cs_values_for_sess(self, ptr_key, resolution, seg_name, rules,
                                off_mode: str = 'flag') -> dict[Key, float]:
         data_key, data = self._seg_data(ptr_key, resolution, seg_name, 'ccg')
@@ -630,11 +699,15 @@ class StatsTestBackend:
         if self.display.cs_peak_mode != 'off':
             return self._peak_cs_values(ptr_key, data_key, rules, off_mode)
         cfg = ConnStrengthConfig(self.display.baseline_method, self.display.cs_metric,
-                                 c.min_lag_bin, c.max_lag_bin, off_mode, self.display.cs_tail_extend)
+                                 c.min_lag_bin, c.max_lag_bin, off_mode, self.display.cs_tail_extend, self.display.baseline_store)
         grid = self.cd.get_conn_strength_for(data_key, self.norms, cfg, self.sd.on_grid(ptr_key, seg_name))
         self._note_tail_source(ptr_key, data_key, rules)
-        return self._pair_value_dict(ptr_key, rules,
-                                     lambda r, t: grid[r, t])
+        values = self._pair_value_dict(ptr_key, rules, lambda r, t: grid[r, t])
+        if (stored := stored_baselines().get(cfg.baseline_method)) is None:
+            return values
+        kept = stored.keep(self.cd, str(ptr_key.session), seg_name, cfg.baseline_store, values)
+        self.unfitted[(str(ptr_key.session), seg_name, resolution)] = (len(values) - len(kept), len(values), stored.LABEL)
+        return kept
 
     def _peak_cs_values(self, ptr_key, data_key, rules, off_mode: str) -> dict[Key, float]:
         """CS on each pair's own fitted peak (peak_cs); a pair with no mono peak falls back to the test window, and is counted."""
@@ -655,6 +728,13 @@ class StatsTestBackend:
         prev = self.peak_fallbacks.get(k, (0, 0))
         self.peak_fallbacks[k] = (prev[0] + sum(fell), prev[1] + len(fell))
         return out
+
+    def section_unfitted(self) -> str:
+        """Pairs a stored CS left out for want of a fit in their segment."""
+        lines = [f"   {res} {s} {seg}: {n_out} of {n} pairs have no {label} fit, left out"
+                 for (s, seg, res), (n_out, n, label) in sorted(self.unfitted.items()) if n_out]
+        labels = sorted({label for *_, label in self.unfitted.values()})
+        return '\n'.join([f"-- {', '.join(labels)} fits --"] + lines) if lines else ''
 
     def section_peak(self) -> str:
         """How CS was measured when not over the test window: stated, never implied."""
@@ -703,7 +783,7 @@ class StatsTestBackend:
             return {}
         c = self.cd.conf.at(resolution)
         cfg = ConnStrengthConfig(self.display.baseline_method, self.display.cs_metric,
-                                 c.min_lag_bin, c.max_lag_bin, 'flag', self.display.cs_tail_extend)
+                                 c.min_lag_bin, c.max_lag_bin, 'flag', self.display.cs_tail_extend, self.display.baseline_store)
         on = self.sd.on_grid(ptr_key, seg_name)
         raw = self.cd.get_conn_strength_for(data_key, self.norms, cfg, on)
         return {Key.pair(ptr_key.session, int(r), int(t)): (bool(on[r, t]), float(raw[r, t]))
@@ -733,7 +813,8 @@ class StatsTestBackend:
                                      lambda r, t: np.mean(null[seg, r, t, :]))
 
     # -- statistical tests ---------------------------------------------------
-    def run_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True, p_adjust: str = 'Bonferroni') -> dict:
+    def run_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True, p_adjust: str = 'Bonferroni',
+                  welch: bool = False) -> dict:
         arrays = [np.asarray(g.get('vals', []), dtype=float) for g in test_rows]
         if any(a.size < 2 for a in arrays):
             return {'error': "Need ≥2 values per group (got "
@@ -747,6 +828,18 @@ class StatsTestBackend:
                 r.update(p_adj=pa, reject=pa < 0.05)
             return dict(test='Kruskal-Wallis', stat=float(stat), p_val=float(p),
                         posthoc=posthoc, posthoc_method=f'Mann-Whitney ({p_adjust})')
+        if welch:
+            df = pd.DataFrame({'val': np.concatenate(arrays),
+                               'grp': [g.get('name', '') for g, a in zip(test_rows, arrays) for _ in range(len(a))]})
+            aov = pg.welch_anova(data=df, dv='val', between='grp').iloc[0]
+            out = dict(test="Welch's ANOVA", f_stat=float(aov['F']), df=f"{aov['ddof1']:.0f}, {aov['ddof2']:.1f}",
+                       p_val=float(aov['p-unc']), n_groups=len(test_rows))
+            if post_hoc:
+                out['posthoc_method'] = 'Games-Howell (corrects its own family-wise error)'
+                out['tukey'] = [dict(a=str(r.A), b=str(r.B), meandiff=float(r.diff), p_adj=float(r.pval),
+                                     reject=bool(r.pval < 0.05))
+                                for r in pg.pairwise_gameshowell(data=df, dv='val', between='grp').itertuples()]
+            return out
         stat, p = _sp.f_oneway(*[a for a in arrays if a.size])
         out = dict(test='One-way ANOVA', f_stat=float(stat), p_val=float(p),
                    n_groups=len(test_rows))
@@ -758,6 +851,33 @@ class StatsTestBackend:
                                  p_adj=float(r[3]), reject=bool(r[6]))
                             for r in tukey.summary().data[1:]]
         return out
+
+    @staticmethod
+    def run_logistic(test_rows: list, post_hoc: bool = True, p_adjust: str = 'Bonferroni') -> dict:
+        """Whether a pair's value is above 0, by row: GEE logistic regression with each pair's rows as one cluster."""
+        names = [g.get('name', f'G{i+1}') for i, g in enumerate(test_rows)]
+        df = pd.DataFrame([dict(pair=str(SelectionData.as_pair_key(p)), row=i, y=float(v > 0))
+                           for i, g in enumerate(test_rows) for p, v in zip(g.get('pairs', []), g.get('vals', []))])
+        if df.empty or df['y'].nunique() < 2:
+            return {'error': "Every value is on the same side of 0: nothing to model."}
+        fit = smf.gee('y ~ C(row)', groups='pair', data=df, family=sm.families.Binomial(),
+                      cov_struct=sm.cov_struct.Exchangeable()).fit()
+        k = len(names) - 1
+        wald = fit.wald_test(np.eye(len(fit.params))[1:], scalar=True)
+        coef = lambda i: np.eye(len(fit.params))[i] if i else np.zeros(len(fit.params))
+        posthoc = []
+        for i in range(len(names) if post_hoc else 0):
+            for j in range(i + 1, len(names)):
+                c = coef(j) - coef(i)
+                d, se = float(c @ fit.params), float(np.sqrt(c @ fit.cov_params() @ c))
+                posthoc.append(dict(a=names[i], b=names[j], stat=float(np.exp(d)), p_raw=float(2 * _sp.norm.sf(abs(d / se)))))
+        for r, pa in zip(posthoc, adjust_pvals([r['p_raw'] for r in posthoc], p_adjust)):
+            r.update(p_adj=pa, reject=pa < 0.05)
+        frac = df.groupby('row')['y'].agg(['sum', 'count'])
+        return dict(test='Logistic regression (GEE, pair clusters, CS > 0)', stat=float(wald.statistic), df=str(k), p_val=float(wald.pvalue),
+                    n_subjects=int(df['pair'].nunique()), n_conditions=len(names),
+                    above_zero=[(names[i], int(r['sum']), int(r['count'])) for i, r in frac.iterrows()],
+                    posthoc=posthoc, posthoc_method=f"Wald z on log-odds, odds ratio b/a ({p_adjust})")
 
     def run_rm_anova(self, test_rows: list, nonparam: bool, post_hoc: bool = True, p_adjust: str = 'Bonferroni',
                      greenhouse_geisser: bool = False) -> dict:
@@ -926,7 +1046,9 @@ class StatsTestBackend:
                    cfg.test_type if cfg else '')
         out = [f"-- Stats: {ran} "
                f"({'two-sided' if alt == 'two-sided' else alt}) --",
-               f"   dtype={dtype}"]
+               f"   dtype={dtype}",
+               # the line drawn is what the test compares: ranks for a nonparametric test, means otherwise
+               f"   plot: {('violin line is the ' + ('median' if cfg and cfg.nonparametric else 'mean')) if self.view_config.violin else 'bar is the mean ± SEM'}"]
         for sr in results:
             scale = '' if sr.log_shift is None else f" (values as log(v + {sr.log_shift:.4g}))"
             out.append(f"   {self._res(sr)}{scale}:")
@@ -956,6 +1078,9 @@ class StatsTestBackend:
             mauchly = f", Mauchly p = {r['p_mauchly']:.3g}" if r.get('p_mauchly') is not None else ""
             lines.append(f"  p {'Greenhouse-Geisser corrected' if r.get('greenhouse_geisser') else 'not corrected for sphericity'}"
                          f" (ε = {r['eps']:.3f}{mauchly})")
+        elif 'above_zero' in r:
+            lines.append(f"  Wald χ²({r['df']}) = {r['stat']:.4f}")
+            lines += [f"    {n}: {a}/{c} pairs > 0 ({100 * a / c:.0f}%)" for n, a, c in r['above_zero']]
         elif 'stat' in r:
             lines.append(f"  stat = {r['stat']:.4f}")
         if 'p_val' in r:
@@ -964,7 +1089,7 @@ class StatsTestBackend:
         if r.get('tukey') or r.get('posthoc'):
             lines.append(f"  Post hoc: {r.get('posthoc_method', '?')}")
         for row in (r.get('tukey') or r.get('posthoc') or []):
-            raw = f"p_raw={row['p_raw']:.4g}, " if 'p_raw' in row else ""
+            raw = (f"OR={row['stat']:.3g}, " if 'above_zero' in r else "") + (f"p_raw={row['p_raw']:.4g}, " if 'p_raw' in row else "")
             lines.append(f"    {row.get('a','?')} vs {row.get('b','?')}: "
                          f"{raw}p_adj={row.get('p_adj',1.0):.4g}")
         return lines
@@ -1043,6 +1168,7 @@ class StatsTestBackend:
         return '\n'.join(s for s in (self.section_missing(),
                                      self.section_tail(),
                                      self.section_peak(),
+                                     self.section_unfitted(),
                                      self.section_stats(results),
                                      self.section_pair_changes(results),
                                      self.section_segments(results),
@@ -1074,6 +1200,7 @@ class StatsTestBackend:
 
     def to_dict(self) -> dict:
         return dict(rows=[r.serialize() for r in self.rows],
+                    universal_rules=[r.serialize() for r in self.universal_rules],
                     test=self.test_config.serialize(),
                     view=self.view_config.serialize())
 
@@ -1088,6 +1215,7 @@ class StatsTestBackend:
                 rc.id = self._next_id
             self._next_id = max(self._next_id, rc.id) + 1
             self.rows.append(rc)
+        self.universal_rules = [DerivedRule(**r) for r in d.get('universal_rules') or []]
         for key, cls, attr in (('test', StatsTestConfig, 'test_config'),
                                ('view', _ViewConfig, 'view_config')):
             if d.get(key):
@@ -1101,14 +1229,27 @@ class StatsTestBackend:
         return d
 
     def saved_results(self) -> list:
-        """Name, path and mtime per saved result; the files are too big to parse for a date."""
-        return [(p.stem, str(p),
+        """Name, path and mtime per saved result; a family's tests are named ``family/name``, from its folder."""
+        files = sorted([*self.save_dir.glob('*.json'), *(p for p in self.save_dir.glob('*/*.json') if not p.parent.name.startswith('.'))])
+        return [(p.relative_to(self.save_dir).with_suffix('').as_posix(), str(p),
                  datetime.datetime.fromtimestamp(p.stat().st_mtime).isoformat(), True, False)
-                for p in sorted(self.save_dir.glob('*.json'))]
+                for p in files]
+
+    def move(self, name: str, family: str) -> str:
+        """File *name* under *family* ('' = no family); returns its new name."""
+        new = f"{family}/{pathlib.PurePosixPath(name).name}" if family else pathlib.PurePosixPath(name).name
+        dst = self.save_dir / f"{new}.json"
+        if dst.exists():
+            raise FileExistsError(f"'{new}' already exists")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        (self.save_dir / f"{name}.json").rename(dst)
+        return new
 
     def save(self, name: str, **extra) -> str:
         """Write the config, the results and the caller's widget state under *name*."""
-        path = str(self.save_dir / f"{name}.json")
+        path = self.save_dir / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path = str(path)
         data = dict(self.to_dict(), **extra,
                     results=[r.serialize() for r in self.results],
                     saved_at=datetime.datetime.now().isoformat())
@@ -1148,8 +1289,8 @@ def pair_trends(y: np.ndarray, drawn: np.ndarray, definition: str) -> np.ndarray
     return out
 
 
-def _star(p) -> str | None:
-    return '***' if p < 0.001 else ('**' if p < 0.01 else ('*' if p < 0.05 else None))
+def _star(p, trend: bool = False) -> str | None:
+    return '***' if p < 0.001 else '**' if p < 0.01 else '*' if p < 0.05 else '~' if trend and p < 0.1 else None
 
 
 def pairwise_pvals(result, groups) -> list:

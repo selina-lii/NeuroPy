@@ -43,8 +43,8 @@ both configs round-trip through `values()`; assignment / unassignment / arity-1 
 Headless Qt now works, and this is the incantation:
 ```
 QT_QPA_PLATFORM=offscreen \
-QT_QPA_PLATFORM_PLUGIN_PATH=/Users/selinl/miniforge3/envs/NeuroPy2/lib/python3.11/site-packages/PySide6/Qt/plugins/platforms \
-/Users/selinl/miniforge3/envs/NeuroPy2/bin/python <script>
+QT_QPA_PLATFORM_PLUGIN_PATH=~/miniforge3/envs/NeuroPy2/lib/python3.11/site-packages/PySide6/Qt/plugins/platforms \
+~/miniforge3/envs/NeuroPy2/bin/python <script>
 ```
 (Never the default `python` — it lacks pyqtgraph. Modal `QMessageBox` paths hang headlessly.)
 
@@ -52,7 +52,7 @@ QT_QPA_PLATFORM_PLUGIN_PATH=/Users/selinl/miniforge3/envs/NeuroPy2/lib/python3.1
 
 ## Next: the dataset is a folder, not a file
 
-`/Users/selinl/Documents/ms_synchrony/001695/` — 22 `.nwb` files across 6 `sub-*/` dirs.
+`~/Documents/ms_synchrony/001695/` — 22 `.nwb` files across 6 `sub-*/` dirs.
 **Measured: all 22 share one identical column signature**, so one field map covers the folder.
 Scanning all 22 (open + read `colnames`) takes ~4 s.
 

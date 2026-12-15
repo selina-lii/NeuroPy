@@ -25,6 +25,8 @@ from neuropy.analyses.utils import (_san_np, Config, AnalysisDataset, JsonSavabl
                                     NpzSavable, HklSavable, Cacheable, SetOp, SessionMemoryCache)
 from neuropy.analyses.neurons_dataset import Key, NeuronsDataset, NeuronsDatasetConfig
 from neuropy.analyses.pair_selection_data import RuleBook, RuleSet, SelectionDataset
+from neuropy.analyses.fit_store import ALL, FitStore
+from neuropy.plugins import stored_baselines
 from neuropy.analyses.peak_fit import fit_peaks
 from neuropy.analyses.placefield_data import PlacefieldCurveData, PlacefieldData
 from neuropy.core.nwb_session import NWBDataset
@@ -266,9 +268,10 @@ class ProjectConfig(JsonSavable):
                  dataset: str = None, fields: dict = None, nd_conf: dict = None,
                  sampling_rate: float = None, sampling_rate_inferred: bool = False,
                  sampling_rate_overrides: dict = None, resolution: list = None,
-                 built_at: str = None, session_names: list = None, root: str = DATA_ROOT):
+                 built_at: str = None, session_names: list = None, label: str = None, root: str = DATA_ROOT):
         super().__init__()
         self.name = name
+        self.label = label          # shown in place of name; the folder keeps name
         self.source = source
         self.format = format
         self.dataset = dataset      # neuropy.io.datasets module supplying session_name + FIELDS
@@ -284,6 +287,10 @@ class ProjectConfig(JsonSavable):
 
     def save_path(self, **_) -> str:
         return os.path.join(self._root, f"project_{self.name}", "project_plan")
+
+    @property
+    def display_name(self) -> str:
+        return self.label or self.name
 
     @property
     def built(self) -> bool:
@@ -336,6 +343,12 @@ def projects_on_disk(root: str = DATA_ROOT) -> list:
     base = _Path(root)
     return [d.name[len('project_'):] for d in sorted(base.iterdir())
             if d.is_dir() and (d / 'project_plan.json').is_file()] if base.is_dir() else []
+
+
+def project_header(name: str, root: str = DATA_ROOT) -> ProjectConfig:
+    header = ProjectConfig(name=name, root=root)
+    header.load()
+    return header
 
 
 def open_project(name: str = None, sessions: list = None):
@@ -885,7 +898,7 @@ class CCGDataset(AnalysisDataset, Cacheable):
         self.cache = SessionMemoryCache(self._ccg)
         self._applied_norm_methods: list[str] | None = None
         self._custom_keys_cache: tuple | None = None
-        self._jitter_results: dict = {}   # nd_key -> {(ref, tgt, res_key, seg): jitter tuple}
+        self._fit_stores: dict = {}   # tag -> FitStore
         self._extend_tails: dict = {}     # (unit dir, norms, tail intervals) -> extend_tail result
         self._peak_fits: dict = {}        # (ptr key, ref, tgt, segment, baseline method, fit params) -> PeakSet | None
         self.conn_strength_config: ConnStrengthConfig | None = None
@@ -1252,11 +1265,30 @@ class CCGDataset(AnalysisDataset, Cacheable):
             self._peak_fits[k] = fit_peaks(ccg, base, bin_s, *params)
         return self._peak_fits[k]
 
+    def fits(self, tag: str) -> FitStore:
+        """The per-pair results of one method tag: the one way they are read and written."""
+        if tag not in self._fit_stores:
+            self._fit_stores[tag] = FitStore(os.path.join(self.save_path, 'jitter'), tag,
+                                             lambda s: self.nd.neurons_for(Key(session=s)).neuron_ids)
+        return self._fit_stores[tag]
+
+    def fit_grid(self, tag: str, key, field: str) -> np.ndarray:
+        """``[ref, tgt]`` grid of one field of *tag*'s fits in *key*'s segment; NaN where a pair has none."""
+        n = self.nd.neurons_for(key).n_neurons
+        grid = np.full((n, n), np.nan)
+        seg = key.segment or ALL
+        for (r, t, _res, s), val in self.fits(tag).fits(str(key.session)).items():
+            if s == seg:
+                grid[r, t] = val[field]
+        return grid
+
     def _conn_strength_raw(self, key, active_norms, cfg: ConnStrengthConfig) -> np.ndarray:
         data = self.ccg_for(key)
         refs, tgts = data._ref_tgt_grid()
         seg = self.segment_index(key, key.segment)
         neurons, hours = self.nd.neurons_for(key), self.time_hours_for(key, key.segment)
+        if (stored := stored_baselines().get(cfg.baseline_method)) is not None:
+            return stored.cs_grid(self, key, cfg.baseline_store, CCGNorm.scale(data.ccg[seg], refs, tgts, active_norms, neurons, hours))
         return ConnectionStrength.conn_strength(
             data.ccg[seg], data.ccg_null[seg], refs, tgts, data.conf,
             metric=cfg.cs_metric, method=cfg.baseline_method, active_norms=active_norms,
@@ -1296,48 +1328,10 @@ class CCGDataset(AnalysisDataset, Cacheable):
         native = ConnectionStrength.baseline(ccg, null, data.conf, 'tailed')
         return np.where(np.isfinite(ext[0])[..., None], ext[0][..., None], native)
 
-    def jitter_path(self) -> str:
-        return os.path.join(self.save_path, 'jitter', 'jitter_results.hkl')
-
-    def save_jitter(self) -> str:
-        """Persist jitter percentile bands; the raw njitter draws are never stored."""
-        path = self.jitter_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        bundle = hkl.load(path) if os.path.isfile(path) else {}
-        for nd, pairs in self._jitter_results.items():
-            bundle.setdefault(str(nd), {}).update({'_'.join(str(p) for p in ck): v for ck, v in pairs.items()})
-        tmp = path + '.tmp'
-        hkl.dump({nd: pairs for nd, pairs in bundle.items() if pairs}, tmp)
-        os.replace(tmp, path)
-        return path
-
-    def pair_jitter_path(self) -> str:
-        return os.path.join(self.save_path, 'jitter', 'pair_cache.npy')
-
-    def save_pair_jitter(self, items: list) -> None:
-        """Persist single-pair jitter runs, oldest first: [((nd_str, ref, tgt, res_key, seg), result)]."""
-        path = self.pair_jitter_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        np.save(path, {'items': items}, allow_pickle=True)
-
-    def load_pair_jitter(self) -> list:
-        path = self.pair_jitter_path()
-        return np.load(path, allow_pickle=True).item()['items'] if os.path.isfile(path) else []
-
-    def load_jitter(self) -> int:
-        """Read saved jitter back into ``_jitter_results``; returns how many pairs landed."""
-        path = self.jitter_path()
-        if not os.path.isfile(path):
-            return 0
-        n = 0
-        for nd_str, pairs in hkl.load(path).items():
-            out = self._jitter_results.setdefault(Key.from_str(nd_str), {})
-            for ck_str, val in pairs.items():
-                ref, tgt, res_key, seg = ck_str.split('_', 3)
-                out[(int(ref), int(tgt), res_key,
-                     None if seg == 'None' else int(seg))] = val   # seg is a dim0 index
-                n += 1
-        return n
+    def fit_store_tags(self) -> list:
+        """Every fit store on disk."""
+        root = os.path.join(self.save_path, 'jitter')
+        return sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
 
     @property
     def rule_book(self) -> RuleBook:

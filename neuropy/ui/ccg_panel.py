@@ -31,6 +31,9 @@ from neuropy.plotting.ccg import (
 from neuropy.analyses.ccg_transforms import (_fill_waveform, lag_window_bins,
                                              peak_waveform_on_lag_axis)
 from neuropy.ui.ui_common import qt_dark_mode, LRUCache
+from neuropy.ui.pair_jobs import PairMethodSection
+from neuropy.ui.plugin_hooks import qt_baselines, qt_plugins
+from neuropy.plugins import stored_baselines
 from neuropy.ui.app_state import SIG_CHIP_COLOR
 from neuropy.ui.utils import (chip_button, CycleButton, FlowLayout, CollapsibleSection,
                               ArrowChipBar, MetricInput, SliderWithInput,
@@ -390,8 +393,9 @@ class CorrelogramSection(CollapsibleSection):
     extend_save_requested = Signal(float, float)   # window_ms, bin_ms
     extend_load_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, tools: list, parent=None):
         super().__init__("Correlogram", parent=parent)
+        self.tools = [(tool, tool.chip()) for tool in tools]
         self._build()
 
     def _build(self):
@@ -399,7 +403,8 @@ class CorrelogramSection(CollapsibleSection):
         self.body_layout.addLayout(self._scale_row())
         self.body_layout.addLayout(self._extend_rows_box())
         for btn in (self.ccg_btn, self.baseline_btn, self.ref_btn, self.tgt_btn,
-                    self.ref_wf_btn, self.peak_fit_btn, self.peak_label_btn, self.peak_call_btn, self.autoscale_btn):
+                    self.ref_wf_btn, self.peak_fit_btn, self.peak_label_btn, self.peak_call_btn,
+                    *(chip for _, chip in self.tools), self.autoscale_btn):
             btn.clicked.connect(self.style_changed)
 
     def _scale_entry(self) -> 'SliderWithInput':
@@ -420,9 +425,12 @@ class CorrelogramSection(CollapsibleSection):
         self.peak_label_btn.setToolTip("Click the peak's centre, then its edge: a template is fitted to your marks")
         self.peak_call_btn = chip_button("mark peaks", checkable=True)
         self.peak_call_btn.setToolTip("Click inside a fitted peak to cycle it: auto → certain → uncertain → auto")
+        self.clear_marks_btn = chip_button("clear")
+        self.clear_marks_btn.setToolTip("Delete this pair's hand-set marks")
         return widget_row(self.ccg_btn, self.baseline_btn, None,
                           "Show ACG", self.ref_btn, self.tgt_btn, None,
-                          self.ref_wf_btn, self.peak_fit_btn, self.peak_label_btn, self.peak_call_btn)
+                          self.ref_wf_btn, self.peak_fit_btn, self.peak_label_btn, self.peak_call_btn,
+                          *(chip for _, chip in self.tools), self.clear_marks_btn)
 
     def _scale_row(self) -> QHBoxLayout:
         self.autoscale_btn = chip_button("Autoscale", checkable=True)
@@ -526,6 +534,11 @@ _BASELINE_EXPLANATIONS = {
 }
 
 
+def _explanation(method: str) -> str:
+    stored = stored_baselines().get(method)
+    return _BASELINE_EXPLANATIONS.get(method, "") if stored is None else stored.EXPLANATION
+
+
 class BaselineCSSection(CollapsibleSection):
     metric_changed    = Signal(str)    # 'STG' | 'JBSI'
     baseline_changed  = Signal(str)    # 'conv' | 'tailed' | 'global' | 'jitter'
@@ -535,6 +548,7 @@ class BaselineCSSection(CollapsibleSection):
         super().__init__("Baseline & Connection Strength", expanded=expanded, parent=parent)
         self.nav        = nav
         self.jitter_mgr = None  # set via set_jitter_mgr()
+        self.managers: dict = {}   # pair-job kinds by tag, set via set_managers()
         self._build()
         nav.cs_overlay_changed.connect(self._on_cs_overlay_changed)
         nav.cs_params_changed.connect(self._on_cs_params_changed)
@@ -560,6 +574,7 @@ class BaselineCSSection(CollapsibleSection):
         self.tail_extend_combo.blockSignals(True)
         self.tail_extend_combo.setCurrentText(self.nav.cs_tail_extend or 'native')
         self.tail_extend_combo.blockSignals(False)
+        self._sync_store_combo(self.nav.baseline_method)
         conf = self.nav.cd.conf
         for spin, value in ((self.peak_max_spin, self.nav.peak_max), (self.peak_tolerance_spin, self.nav.peak_tolerance)):
             spin.blockSignals(True)
@@ -578,6 +593,9 @@ class BaselineCSSection(CollapsibleSection):
 
     def set_jitter_mgr(self, jctrl):
         self.jitter_mgr = jctrl
+
+    def set_managers(self, managers: dict):
+        self.managers = managers
 
     def _build(self):
         layout = self.body_layout
@@ -648,13 +666,16 @@ class BaselineCSSection(CollapsibleSection):
         layout.addLayout(widget_row(self._cs_label, self.nonneg_btn, self.offzero_btn))
 
         self._baseline_group, self._baseline_rbs = radio_group(
-            [('conv', 'Conv'), ('tailed', 'Tailed'),
-             ('global', 'Global'), ('jitter', 'Jitter')],
+            [('conv', 'Conv'), ('tailed', 'Tailed'), ('global', 'Global'), ('jitter', 'Jitter'),
+             *((tag, stored_baselines()[tag].LABEL) for tag in qt_baselines())],
             selected='conv', parent=self, on_click=self._on_baseline_clicked)
         self.test_window_btn = chip_button("Test window", checkable=True, checked=True)
         self.test_window_btn.toggled.connect(
             lambda on: self.nav.set_display_flag('show_test_window', on))
-        layout.addLayout(widget_row("Baseline:", *self._baseline_rbs.values(),
+        self.store_combo = QComboBox()
+        self.store_combo.setToolTip("The fits a stored baseline's CS reads, in the stats test too")
+        self.store_combo.textActivated.connect(self._on_store_combo)
+        layout.addLayout(widget_row("Baseline:", *self._baseline_rbs.values(), self.store_combo,
                                     None, self.test_window_btn))
 
         self.p_btn = chip_button("p", checkable=True, checked=True)
@@ -664,7 +685,7 @@ class BaselineCSSection(CollapsibleSection):
                 lambda on, f=flag: self.nav.set_display_flag(f, on))
         layout.addLayout(widget_row(self.p_btn, self.pc_btn))
 
-        self._explanation = QLabel(_BASELINE_EXPLANATIONS['conv'])
+        self._explanation = QLabel(_explanation('conv'))
         self._explanation.setStyleSheet(f"color: #666; font-size: {small_font_pt()}pt;")
         self._explanation.setWordWrap(True)
         layout.addWidget(self._explanation)
@@ -708,6 +729,21 @@ class BaselineCSSection(CollapsibleSection):
     def _on_peak_loss_combo(self, loss: str) -> None:
         self.nav.set_display_value('peak_loss', loss)
 
+    def _on_store_combo(self, text: str):
+        self.nav.set_display_value('baseline_store', text)
+
+    def _sync_store_combo(self, method: str):
+        """The stores the method's CS can read, the one nav names current."""
+        stored = stored_baselines().get(method)
+        self.store_combo.setVisible(stored is not None)
+        if stored is None:
+            return
+        self.store_combo.blockSignals(True)
+        self.store_combo.clear()
+        self.store_combo.addItems(stored.stores(self.nav.cd))
+        self.store_combo.setCurrentText(stored.store(self.nav.baseline_store))
+        self.store_combo.blockSignals(False)
+
     def _on_tail_extend_combo(self, text: str):
         """Point the tailed baseline at an extend, then say where it cannot reach."""
         name = '' if text == 'native' else text
@@ -728,12 +764,12 @@ class BaselineCSSection(CollapsibleSection):
             set_checked_quietly(button, method == baseline_method)
         for button in self._metric_group.buttons():
             set_checked_quietly(button, button.text() == cs_metric)
-        self._explanation.setText(_BASELINE_EXPLANATIONS.get(baseline_method, ""))
+        self._explanation.setText(_explanation(baseline_method))
         self._update_pval_row_visibility(baseline_method)
 
     def _on_baseline_clicked(self, btn: 'QRadioButton'):
-        method = btn.text().lower()
-        self._explanation.setText(_BASELINE_EXPLANATIONS.get(method, ""))
+        method = next(m for m, b in self._baseline_rbs.items() if b is btn)
+        self._explanation.setText(_explanation(method))
         self._update_pval_row_visibility(method)
         self.baseline_changed.emit(method)
 
@@ -744,6 +780,7 @@ class BaselineCSSection(CollapsibleSection):
         for w in (self.tail_window_btn, self.tail_source_combo, self.tail_extend_combo,
                   self._tail_ranges, self._tail_range_lbl):
             w.setVisible(method == 'tailed')
+        self._sync_store_combo(method)
 
     def set_jitter_baseline_enabled(self, enabled: bool):
         rb = self._baseline_rbs.get('jitter')
@@ -814,12 +851,15 @@ class BaselineCSSection(CollapsibleSection):
             seg_idx = nav.segment_index(seg_label)
             values = [CCGContextBuilder._cs_value(
                           nav, self.jitter_mgr, seg_idx, ref, tgt, resolution,
-                          nonneg=nav.cs_nonneg)
+                          nonneg=nav.cs_nonneg, managers=self.managers)
                       for resolution in ('lowres', 'highres')]
             return seg_label, values + extend   # extend views report CS at their own window/bin
 
         segments = list(nav.stacked_segments) or [nav.current_segment]
-        self.set_cs_rows([_row(s) for s in segments])
+        if (qb := qt_baselines().get(nav.baseline_method)) is not None:   # one fit per pair, whatever the resolution
+            self._cs_label.setText(qb.readout(self.managers[qb.MANAGER].get_result(nav.get_complete_key())))
+        else:
+            self.set_cs_rows([_row(s) for s in segments])
         self._tail_range_lbl.setText(self._tail_range_text(ref, tgt))
 
     def _tail_range_text(self, ref: int, tgt: int) -> str:
@@ -849,40 +889,14 @@ class BaselineCSSection(CollapsibleSection):
         return self.nav.root.mainview.corr_section.extend_views
 
 
-class JitterSection(CollapsibleSection):
-    # Backend: JitterManager (neuropy/ui/jitter_ui.py)
-    # Injected via set_jitter_mgr() after construction.
+class JitterSection(PairMethodSection):
+    """Jitter's controls: draws per run, and which of its overlays the plot shows."""
 
-    jitter_done = Signal()   # emitted when poll completes → CorrelogramPanel rerenders
     style_changed = Signal()
     BANDS = (25.0, 5.0, 2.5, 1.0)
 
     def __init__(self, nav: 'AppState', parent=None):
-        super().__init__("Jitter", parent=parent)
-        self.nav   = nav
-        self._jctrl = None
-        self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(200)
-        self._poll_timer.timeout.connect(self._poll)
-        self._build()
-
-    def set_jitter_mgr(self, jctrl):
-        self._jctrl = jctrl
-
-    _OUTLINE_STYLE = ("QPushButton { border: 1px solid palette(mid); border-radius: 3px; "
-                      "padding: 2px 8px; } "
-                      "QPushButton:hover { border-color: palette(highlight); }")
-
-    def _build(self):
-        self._n_spin = self.make_spin((10, 20, 50, 100, 200, 500, 1000), "100")
-        self._run_btn = self._outline_button("Run Jitter", self._run)
-        self.lo_btn = chip_button("lo", checkable=True, checked=True)
-        self.hi_btn = chip_button("hi", checkable=True, checked=False)
-        self.body_layout.addLayout(widget_row(
-            "n=", self._n_spin, self._run_btn,
-            self._outline_button("Clear", self._clear),
-            self._outline_button("Save", self._save),
-            "Resolution:", self.lo_btn, self.hi_btn, spacing=4))
+        super().__init__(nav, "Jitter", parent=parent)
         self.mean_btn = CycleButton("mean")
         self.median_btn = chip_button("median", checked=True)
         self.p_btn = chip_button("p", checked=True)
@@ -892,56 +906,15 @@ class JitterSection(CollapsibleSection):
         for btn in (self.mean_btn, self.median_btn, self.p_btn, *self.band_btns.values()):
             btn.clicked.connect(self.style_changed)
 
-    def _outline_button(self, label: str, slot) -> QPushButton:
-        button = QPushButton(label)
-        button.setStyleSheet(self._OUTLINE_STYLE)
-        button.clicked.connect(slot)
-        return button
+    def opts_widgets(self) -> list:
+        self._n_spin = self.make_spin((10, 20, 50, 100, 200, 500, 1000), "100")
+        return ["n=", self._n_spin]
 
-    @property
-    def n_jitter(self) -> int:
-        try: return max(1, int(self._n_spin.currentText()))
-        except ValueError: return 100
-
-    def set_running(self, running: bool):
-        self._run_btn.setText("Running…" if running else "Run Jitter")
-        self._run_btn.setEnabled(not running)
-
-    def _run(self):
-        jctrl = self._jctrl
-        inds  = self.nav.current_pair_inds
-        data  = self.nav.ccg_data
-        if jctrl is None or inds is None or data is None:
-            return
-        run_hi = self.hi_btn.isChecked()
-        run_lo = self.lo_btn.isChecked() or not run_hi
-        jctrl.run_jitter(self.nav.get_complete_key(), self.n_jitter, run_lo=run_lo, run_hi=run_hi)
-        self.set_running(True)
-        self._poll_timer.start()
-
-    def _poll(self):
-        jctrl = self._jctrl
-        if jctrl is None:
-            self._poll_timer.stop()
-            return
-        if not jctrl.jitter_worker.is_running():
-            self._poll_timer.stop()
-            self.set_running(False)
-            self.jitter_done.emit()
-
-    def _clear(self):
-        jctrl = self._jctrl
-        inds  = self.nav.current_pair_inds
-        if jctrl is None or inds is None:
-            return
-        jctrl.clear(self.nav.get_complete_key())
-        self.jitter_done.emit()
-
-    def _save(self):
-        jctrl = self._jctrl
-        if jctrl is None:
-            return
-        jctrl.on_save()
+    def run_opts(self) -> dict:
+        try:
+            return {'njitter': max(1, int(self._n_spin.currentText()))}
+        except ValueError:
+            return {'njitter': 100}
 
 
 class CustomCCGTagsSection(CollapsibleSection):
@@ -1220,6 +1193,7 @@ class CCGSource:
     time_hours: float | None
     refit_after_deconv: bool
     tail_level: float | None = None   # the extend's tail mean, standing in for the tailed fit
+    fitted_baseline: np.ndarray | None = None   # a per-pair method's own background, in the CCG's counts
 
 
 @dataclass
@@ -1228,6 +1202,7 @@ class PanelDeps:
     toggles: 'DisplayToggles'
     dark_mode: bool
     jitter_mgr: object = None
+    managers: dict = field(default_factory=dict)   # module pair-job kinds by tag
     same_scale_cache: 'LRUCache' = field(default_factory=lambda: LRUCache(4))
     extend_cache: 'LRUCache' = field(default_factory=lambda: LRUCache(32))
 
@@ -1238,6 +1213,7 @@ class PanelDeps:
                                                panel.norm_section, panel.jitter_section),
                    dark_mode=qt_dark_mode() if theme is None else theme.dark,
                    jitter_mgr=panel.cs_section.jitter_mgr,
+                   managers=panel.cs_section.managers,
                    same_scale_cache=panel._same_scale_cache,
                    extend_cache=panel._extend_cache)
 
@@ -1308,20 +1284,23 @@ class CCGContextBuilder:
         return nav.cd.time_hours_for(key, nav.cd.segment_name(key, seg_idx))
 
     @staticmethod
-    def _cs_value(nav, jitter_mgr, seg_idx, ref, tgt, resolution, *, nonneg):
+    def _cs_value(nav, jitter_mgr, seg_idx, ref, tgt, resolution, *, nonneg, managers=None):
         """Connection strength for one pair/segment, or None if that resolution isn't loaded."""
         key = nav.get_complete_key().change(resolution=resolution, ref=ref, tgt=tgt,
                                             segment=nav.segment_name(seg_idx))
         slices = nav.cd.pair_slices(key)
         if slices is None:
             return None
+        if (qb := qt_baselines().get(nav.baseline_method)) is not None:   # its stored value, not a metric over a baseline
+            val = managers[qb.MANAGER].get_result(key)
+            return None if val is None else max(qb.estimate(val), 0.0) if nonneg else qb.estimate(val)
         ccg_raw, null_raw, _pval, _pvc = slices
         metric = nav.cs_metric
         method = nav.baseline_method
         cached = jitter_mgr.get_result(key)
-        j_avg = cached[0] if (metric == 'JBSI' and cached is not None) else None
+        j_avg = cached['j_avg'] if (metric == 'JBSI' and cached is not None) else None
         if method == 'jitter' and cached is not None:
-            null_raw = cached[0]
+            null_raw = cached['j_avg']
         fr_ref = fr_tgt = None
         if metric == 'JBSI':
             fr_ref, fr_tgt = CCGContextBuilder._firing_rates(nav, ref, tgt)
@@ -1329,9 +1308,10 @@ class CCGContextBuilder:
             return 0.0
         level = CCGContextBuilder._extend_tail_level(nav, key, ref, tgt)
         if nav.cs_peak_mode != 'off':   # the same measure the stats test runs
-            return pair_peak_cs(nav.cd, nav.sd, nav.pair_ptr_key, key, ref, tgt, nav, nav.active_norms, nav.neurons,
-                                CCGContextBuilder._time_hours_for_seg(nav, seg_idx),
-                                baseline=None if level is None else np.full(len(ccg_raw), level))[0]
+            cs = pair_peak_cs(nav.cd, nav.sd, nav.pair_ptr_key, key, ref, tgt, nav, nav.active_norms, nav.neurons,
+                              CCGContextBuilder._time_hours_for_seg(nav, seg_idx),
+                              baseline=None if level is None else np.full(len(ccg_raw), level))[0]
+            return max(cs, 0.0) if nonneg else cs
         return ConnectionStrength.conn_strength(
             ccg_raw, null_raw, ref, tgt, nav.cd.ccg_for(key).conf,
             metric=metric, method=method, active_norms=nav.active_norms,
@@ -1366,12 +1346,11 @@ class CCGContextBuilder:
         result = jitter_mgr.get_result(key) if jitter_mgr is not None else None
         if result is None:
             return JitterOverlay()
-        avg, _pval, pval_bins, lo, hi = result[:5]
-        bands = (result[5] if len(result) > 5 else None) or {5.0: lo, 95.0: hi}
+        bands = result['bands'] or {5.0: result['lo'], 95.0: result['hi']}
         return JitterOverlay(
-            j_ccg=avg if tg.jitter.show else None,
+            j_ccg=result['j_avg'] if tg.jitter.show else None,
             j_median=bands.get(50.0) if tg.jitter_median else None,
-            j_pval=pval_bins if tg.jitter_p else None,
+            j_pval=result['p_bins'] if tg.jitter_p else None,
             bands={q: b for q, b in bands.items() if min(q, 100 - q) in tg.jitter_bands})
 
     @staticmethod
@@ -1458,16 +1437,21 @@ class CCGContextBuilder:
 
         conf = data.conf
         neurons = nav.cd.nd.neurons_for(pair_key)   # not nav.neurons: differs in all-session mode
+        qb = qt_baselines().get(nav.baseline_method)
+        val = (self.deps.managers[qb.MANAGER].get_result(data_key.change(ref=ref, tgt=tgt))
+               if qb is not None and qb.MANAGER in self.deps.managers else None)
+        bin_size = self._bin_size(conf, len(ccg))
         source = CCGSource(
             ccg=ccg, baseline=baseline, pval=pval, pval_corrected=pval_corrected,
             acg_ref=arr[seg_idx, ref, ref, :], acg_tgt=arr[seg_idx, tgt, tgt, :],
-            conf=conf, bin_size=self._bin_size(conf, len(ccg)),
+            conf=conf, bin_size=bin_size,
             duration=conf.duration or 1.0, neurons=neurons,
             time_hours=self._time_hours_for_seg(nav, seg_idx),
             refit_after_deconv=True,
             tail_level=self._extend_tail_level(nav, data_key.change(segment=seg_label), ref, tgt),
+            fitted_baseline=None if val is None else qb.background(val, ccg, bin_size),
         )
-        return self._finish(
+        ctx = self._finish(
             source, ref, tgt,
             seg_display=seg_label, sess_label=str(pair_key.session or ''),
             jitter=(JitterOverlay() if nav.slideshow else
@@ -1476,9 +1460,11 @@ class CCGContextBuilder:
             cs_overlay=nav.cs_overlay_active and not nav.slideshow,
             is_significant=nav.is_significant(ref, tgt, seg_idx),
             ylim_override=self._same_scale_ylim(nav, self.deps.same_scale_cache, data, ref, tgt, neurons),
-            cs_annotation_lines=(self._cs_annotation_lines(nav, self.deps.jitter_mgr, ref, tgt, seg_idx)
+            cs_annotation_lines=(self._cs_annotation_lines(nav, self.deps.jitter_mgr, ref, tgt, seg_idx,
+                                                           self.deps.managers)
                                  if nav.cs_overlay_active and not nav.slideshow else []),
         )
+        return ctx if val is None else qb.dress(ctx, val, ccg, bin_size)
 
     def for_extend(self, ext_view: 'ExtendRow',
                    seg_label=None) -> 'RenderContext | None':
@@ -1569,7 +1555,7 @@ class CCGContextBuilder:
         fit_on = tg.show_peak_fit
         peaks_on = fit_on or tg.label_peak or self.nav.cs_peak_mode != 'off'   # a peak-mode CS needs the baseline
         baseline = (baseline if (tg.baseline.show or peaks_on)
-                    and self.nav.baseline_method == 'conv' else None)
+                    and self.nav.baseline_method == 'conv' else src.fitted_baseline)
         pval = pval if tg.show_pval else None
         pval_corrected = pval_corrected if tg.show_pval_corrected else None
         acg_ref = src.acg_ref if tg.acg_ref.show else None
@@ -1603,9 +1589,10 @@ class CCGContextBuilder:
         cs_own = (nav.cd.peak_fit_for(nav.pair_ptr_key, ref, tgt, nav.current_segment, nav.baseline_method,
                                       (tuple(nav.peak_mono_window), nav.peak_max, nav.peak_tolerance, 1, nav.peak_loss))
                   if nav.cs_peak_mode == 'fitted area' else None)
-        cs_windows = (peak_windows(cs_fit, nav.cs_peak_mode, nav.cs_flat, nav.cs_uncertain_zero)
-                      or [(src.conf.min_lag, src.conf.max_lag)])
-        return RenderContext(
+        peak_wins = peak_windows(cs_fit, nav.cs_peak_mode, nav.cs_flat, nav.cs_uncertain_zero)
+        cs_windows = peak_wins or [(src.conf.min_lag, src.conf.max_lag)]
+        scale = norm_scale(raw_ccg, self._normalize(src, raw_ccg, None, ref, tgt)[0])
+        ctx = RenderContext(
             ccg=ccg, bin_size_eff=bin_size_eff, window_size_eff=src.duration,
             alpha=self.nav.active_sig_threshold, seg_id_display=seg_display,
             inds=(ref, tgt), jitter=jitter, dark_mode=self.dark_mode,
@@ -1624,8 +1611,7 @@ class CCGContextBuilder:
             cs_value=(self._cs_at(ccg, baseline, src.conf, bin_size_eff, cs_windows) if nav.cs_peak_mode == 'off' or baseline is None
                       else peak_cs(ccg, baseline, bin_size_eff, cs_fit, nav.cs_peak_mode, nav.cs_flat,
                                    test_window=(src.conf.min_lag, src.conf.max_lag), excitability=nav.key.excitability,
-                                   uncertain_zero=nav.cs_uncertain_zero, area_fit=cs_own,
-                                   area_scale=norm_scale(raw_ccg, self._normalize(src, raw_ccg, None, ref, tgt)[0]))[0]),
+                                   uncertain_zero=nav.cs_uncertain_zero, area_fit=cs_own, area_scale=scale)[0]),
             norm_info=None,
             wf_y_pad=tg.wf_y_pad, wf_y_span=tg.wf_y_span, wf_flip=tg.wf_flip,
             extend_on=extend_on,
@@ -1650,7 +1636,12 @@ class CCGContextBuilder:
             peak_label=label,
             peak_template=(fit_peak_at(ccg, baseline, bin_size_eff, label['center'], label['edge'])
                            if label is not None else None),
+            cs_peak_mode=nav.cs_peak_mode, cs_peak_fit=cs_own if nav.cs_peak_mode == 'fitted area' else cs_fit,
+            cs_peak_windows=peak_wins, cs_peak_base=baseline, cs_peak_scale=scale,
         )
+        for q in qt_plugins():
+            ctx = q.decorate(self.nav, ctx, self.nav.pair_ptr_key, (ref, tgt))
+        return ctx
 
     def _deconvolve(self, src: CCGSource, ref: int, tgt: int) -> np.ndarray:
         """CCG with the requested autocorrelograms divided out; src.ccg if none are."""
@@ -1703,13 +1694,16 @@ class CCGContextBuilder:
         return cls(nav, PanelDeps.from_panel(panel)).for_extend(ext_view, seg_label)
 
     @staticmethod
-    def _cs_annotation_lines(nav, jitter_mgr, ref: int, tgt: int, seg_idx: int) -> list:
+    def _cs_annotation_lines(nav, jitter_mgr, ref: int, tgt: int, seg_idx: int, managers=None) -> list:
         """Connection-strength lines stamped onto an exported PNG, one per loaded resolution."""
         nonneg = nav.cs_nonneg
         lines = []
+        if (qb := qt_baselines().get(nav.baseline_method)) is not None:
+            val = managers[qb.MANAGER].get_result(nav.get_complete_key().change(ref=ref, tgt=tgt))
+            return [] if val is None else [qb.annotation(val)]
         for resolution, label in (('lowres', 'lo-res'), ('highres', 'hi-res')):
             value = CCGContextBuilder._cs_value(nav, jitter_mgr, seg_idx,
-                                                ref, tgt, resolution, nonneg=nonneg)
+                                                ref, tgt, resolution, nonneg=nonneg, managers=managers)
             if value is not None:
                 lines.append(f"{nav.cs_metric} ({nav.baseline_method}) {label}: {value:.4f}")
         return lines
@@ -2032,7 +2026,10 @@ class CCGPlotWidget(QWidget):
         self._draw_baseline(p, ctx, geom)
         self._draw_peak_fit(p, ctx)
         self._draw_peak_template(p, ctx)
+        for overlay in ctx.overlays:
+            overlay.draw(p, ctx, geom)
         self._draw_connection_strength(p, ctx, ccg, geom)
+        self._draw_peak_cs(p, ctx, geom)
         self._draw_test_window(p, ctx, geom)
         self._draw_tail_window(p, ctx, geom)
         self._draw_base_window_edges(p, ctx, geom)
@@ -2089,6 +2086,31 @@ class CCGPlotWidget(QWidget):
                    else pg.mkPen(color, style=Qt.PenStyle.DotLine))
             p.addItem(pg.InfiniteLine(peak.center, angle=90, pen=pen))
         CCGPlotWidget._corner_text(p, ctx, fit.label, color, 0)
+
+    @staticmethod
+    def _draw_peak_cs(p, ctx, geom: 'LagAxis') -> None:
+        """What a peak-mode CS measures: the mono peaks' half-max widths, or the fitted area over the baseline."""
+        fit, wins = ctx.cs_peak_fit, ctx.cs_peak_windows
+        if fit is None or not wins or ctx.cs_peak_mode not in ('fwhm', 'fitted area'):
+            return
+        color = '#c792ea' if ctx.dark_mode else '#7b3fa0'
+        k = ctx.cs_peak_scale * geom.bin_ms / fit.bin_ms   # the fit's raw counts per its bin onto the plotted bins
+        base = np.interp(fit.lags, geom.centers, np.asarray(ctx.cs_peak_base, dtype=float))
+        if ctx.cs_peak_mode == 'fwhm':
+            for lo, hi in wins:
+                for x in (lo * 1e3, hi * 1e3):
+                    p.addItem(pg.InfiniteLine(x, angle=90, pen=pg.mkPen(color, width=2, style=Qt.PenStyle.DashLine)))
+            for peak in fit.mono:
+                if any(lo * 1e3 <= peak.center <= hi * 1e3 for lo, hi in wins):
+                    y = np.interp(peak.center, fit.lags, base) + 0.5 * k * float(np.max(peak.curve - fit.base))
+                    p.addItem(pg.PlotDataItem(list(peak.edges), [y, y], pen=pg.mkPen(color, width=2)))
+            return
+        top = base + k * (fit.curve - fit.base)
+        t = fit.lags / 1e3
+        inside = np.any([(t >= lo) & (t <= hi) for lo, hi in wins], axis=0)
+        p.addItem(pg.FillBetweenItem(pg.PlotDataItem(fit.lags, np.where(inside, top, base)),
+                                     pg.PlotDataItem(fit.lags, base), brush=pg.mkBrush(color + 'aa')))
+        p.addItem(pg.PlotDataItem(fit.lags, top, pen=pg.mkPen(color, width=2)))
 
     @staticmethod
     def _draw_peak_template(p, ctx) -> None:
@@ -2316,6 +2338,13 @@ class WaveformPanelQt(QWidget):
         except Exception:
             self._ok = False
 
+    def render_figure(self, draw) -> None:
+        """Replace the waveforms with what *draw(figure)* puts on the panel's figure."""
+        if not self._ok:
+            return
+        draw(self._fig)
+        self._canvas.draw()
+
     def render(self, neurons, ref: int, tgt: int = None):
         """Both neurons of a pair, or just *ref* when tgt is None."""
         if not self._ok:
@@ -2375,6 +2404,13 @@ class CorrelogramPanel(QWidget):
         if self.corr_section.peak_call_btn.isChecked():
             self._call_peak(slot, t_ms)
             return
+        for tool, chip in self.corr_section.tools:
+            if chip.isChecked():
+                ref, tgt, _key = CCGContextBuilder._resolve_pair(self.nav)
+                tool.on_click(self.nav, self.nav.pair_ptr_key, (ref, tgt), t_ms)
+                self.nav.root.pairs_view.save_quietly()
+                self.request_render()
+                return
         if not self.corr_section.peak_label_btn.isChecked():
             return
         if self._peak_center is None:
@@ -2386,6 +2422,17 @@ class CorrelogramPanel(QWidget):
         nav.sd.set_peak_label(nav.pair_ptr_key, (ref, tgt), self._peak_center, t_ms)
         self._peak_center = None
         nav.root.pairs_view.save_quietly()
+        self.request_render()
+
+    def _on_clear_marks_btn(self) -> None:
+        if self.nav.current_pair is None:
+            return
+        ref, tgt, _key = CCGContextBuilder._resolve_pair(self.nav)
+        self.nav.sd.clear_peak_label(self.nav.pair_ptr_key, (ref, tgt))
+        for tool, _chip in self.corr_section.tools:
+            tool.clear(self.nav, self.nav.pair_ptr_key, (ref, tgt))
+        self._peak_center = None
+        self.nav.root.pairs_view.save_quietly()
         self.request_render()
 
     def _call_peak(self, slot: int, t_ms: float) -> None:
@@ -2411,9 +2458,12 @@ class CorrelogramPanel(QWidget):
 
     def set_jitter_mgr(self, jctrl):
         self.jitter_mgr = jctrl
-        self.jitter_section.set_jitter_mgr(jctrl)
+        self.jitter_section.set_mgr(jctrl)
         jctrl.completed.connect(self._update_jitter_baseline_state)
         self.cs_section.set_jitter_mgr(jctrl)
+
+    def set_pair_managers(self, managers):
+        self.cs_section.set_managers({m.METHOD.TAG: m for m in managers})
 
     def _build(self):
         self.jitter_mgr = None   # set externally via set_jitter_mgr()
@@ -2439,8 +2489,9 @@ class CorrelogramPanel(QWidget):
         """CCG plot beside the waveform panel, which starts hidden."""
         self.plot_widget = CCGPlotWidget()
         self._wf_panel = WaveformPanelQt()
+        self._wf_shown_before_side = None   # the waveform panel's visibility while a module's figure borrows it
         self._wf_panel.setVisible(False)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter = self._plot_splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self.plot_widget)
         splitter.addWidget(self._wf_panel)
         splitter.setSizes([700, 300])
@@ -2450,9 +2501,10 @@ class CorrelogramPanel(QWidget):
         """Every control section, stacked and scrollable."""
         self.seg_bar = SegmentBar(self.nav)
         self.norm_section = NormSection(self.nav)
-        self.corr_section = CorrelogramSection()
+        self.corr_section = CorrelogramSection([t for q in qt_plugins() for t in q.plot_tools()])
         self.cs_section = BaselineCSSection(self.nav)
         self.jitter_section = JitterSection(self.nav)
+        self.plugin_sections = [s for q in qt_plugins() for s in q.sections(self.nav)]
         self.tags_section = CustomCCGTagsSection(self.nav)
         self.sa_section = SpikeAttributionSection()
 
@@ -2461,7 +2513,7 @@ class CorrelogramPanel(QWidget):
         layout.setContentsMargins(2, 2, 2, 2)
         layout.setSpacing(3)
         for section in (self.seg_bar, self.norm_section, self.corr_section,
-                        self.cs_section, self.jitter_section, self.tags_section,
+                        self.cs_section, self.jitter_section, *self.plugin_sections, self.tags_section,
                         self.sa_section):
             layout.addWidget(self._hline())
             layout.addWidget(section)
@@ -2549,7 +2601,20 @@ class CorrelogramPanel(QWidget):
         if nav.slideshow:
             return
         self.cs_section.update_display()
-        if hasattr(self, '_wf_panel') and self._wf_panel.isVisible():
+        side = next((d for q in qt_plugins() if (d := q.side_figure(self)) is not None), None)
+        wf = self._wf_panel
+        if side is not None:   # a module's figure takes the waveform panel's place
+            if self._wf_shown_before_side is None:
+                self._wf_shown_before_side = wf.isVisible()
+                width = self._plot_splitter.width()
+                self._plot_splitter.setSizes([int(width * 0.55), int(width * 0.45)])
+            wf.setVisible(True)
+            wf.render_figure(side)
+            return
+        if self._wf_shown_before_side is not None:   # its figure off: the waveforms as they were
+            wf.setVisible(self._wf_shown_before_side)
+            self._wf_shown_before_side = None
+        if wf.isVisible():
             if nav.current_pair_inds is not None:
                 # Pair's own session neurons (correct across sessions in all-session mode).
                 ref, tgt, pair_key = CCGContextBuilder._resolve_pair(nav)
@@ -2576,7 +2641,8 @@ class CorrelogramPanel(QWidget):
         self.cs_section.sig_changed.connect(lambda: self.plot_update_requested.emit())
         self.corr_section.style_changed.connect(self.plot_update_requested)
         self.corr_section.autoscale_btn.toggled.connect(self.plot_update_requested)
-        self.jitter_section.jitter_done.connect(self.request_render)
+        self.corr_section.clear_marks_btn.clicked.connect(self._on_clear_marks_btn)
+        self.jitter_section.done.connect(self.request_render)
         self.jitter_section.style_changed.connect(self.plot_update_requested)
         self.sa_section.set_requested.connect(self._on_spike_attr_set)
         self.sa_section.enable_toggled.connect(self._on_spike_attr_enable)

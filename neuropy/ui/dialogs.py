@@ -152,14 +152,21 @@ class DerivedRuleRow(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         self._subject, self._field = QComboBox(), QComboBox()
         self._name, self._side = QComboBox(), QComboBox()
+        self._negate = QCheckBox("not")
         self._subject.addItems(list(dict.fromkeys(DerivedRule.split(k)[0] for k in DerivedRule.KINDS)))
         self._side.addItems(DerivedRule.SIDES)
         self._values = ListPickerButton("is", plural="values", select_all_when_empty=False,
                                         display=group_display)
+        self._lo, self._hi = QDoubleSpinBox(), QDoubleSpinBox()
+        for spin, v in ((self._lo, 0.0), (self._hi, 50.0)):
+            spin.setRange(0.0, 10000.0)
+            spin.setDecimals(1)
+            spin.setSuffix(' µm')
+            spin.setValue(v)
         self._subject.currentTextChanged.connect(self._on_subject_combo)
         self._field.currentTextChanged.connect(self._on_field_combo)
         self._name.currentTextChanged.connect(self._on_name_combo)
-        for w in (self._subject, self._field, self._side, self._name, self._values):
+        for w in (self._subject, self._field, self._side, self._name, self._negate, self._values, self._lo, self._hi):
             row.addWidget(w)
         row.addWidget(make_button("x", self.deleteLater, width=22))
         self._on_subject_combo(self._subject.currentText())
@@ -169,7 +176,12 @@ class DerivedRuleRow(QWidget):
             self._field.setCurrentText(field)
             self._name.setCurrentText(rule.name)
             self._side.setCurrentText(rule.side)
-            self._values.set_selected(rule.values)
+            self._negate.setChecked(rule.negate)
+            if rule.kind == DerivedRule.PAIR_DISTANCE:
+                self._lo.setValue(rule.values[0])
+                self._hi.setValue(rule.values[1])
+            else:
+                self._values.set_selected(rule.values)
 
     @property
     def kind(self) -> str:
@@ -192,12 +204,17 @@ class DerivedRuleRow(QWidget):
         self._name.addItems(list(names))
         self._name.blockSignals(False)
         self._name.setVisible(bool(names))
+        ranged = self.kind == DerivedRule.PAIR_DISTANCE
+        self._values.setVisible(not ranged)
+        self._lo.setVisible(ranged)
+        self._hi.setVisible(ranged)
         self._on_name_combo()
 
     def _on_name_combo(self, *_) -> None:
         groups = self.nav.sd.groups
         items = {DerivedRule.PAIR_TAG: lambda: groups.groups + groups.special_groups(),
                  DerivedRule.PAIR_LOCATION: lambda: ['yes', 'no'],
+                 DerivedRule.PAIR_DISTANCE: lambda: [],
                  DerivedRule.PAIR_CONN: lambda: list(self.nav.cd.conf.conn_type_labels),
                  DerivedRule.PAIR_SIGNIFICANCE: lambda: list(DerivedRule.VERDICTS),
                  DerivedRule.NEURON_TAG: lambda: self.nav.cd.nd.tag_labels(self._name.currentText()),
@@ -205,8 +222,10 @@ class DerivedRuleRow(QWidget):
         self._values.set_items(items(), keep_selection=False)
 
     def rule(self) -> DerivedRule:
+        values = ([self._lo.value(), self._hi.value()] if self.kind == DerivedRule.PAIR_DISTANCE
+                  else self._values.selected)
         return DerivedRule(self.kind, self._name.currentText() if self._name.isVisibleTo(self) else '',
-                           self._values.selected, self._side.currentText())
+                           values, self._side.currentText(), self._negate.isChecked())
 
 
 class DerivedRulesEditor(QWidget):
@@ -1347,11 +1366,13 @@ class VersionLoadDialog(QDialog):
             new = prompt_name(dlg, "Rename", "New name:", name)
             if new is None or new == name:
                 return
-            dst = os.path.join(os.path.dirname(path), new + os.path.splitext(path)[1])
+            ext = os.path.splitext(path)[1]
+            dst = path[:-len(name + ext)] + new + ext   # a name with a folder ("family/x") moves the file there
             if os.path.exists(dst):
                 QMessageBox.warning(dlg, "Rename", f"'{new}' already exists.")
                 return
             try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
                 os.rename(path, dst)
             except OSError as exc:
                 QMessageBox.warning(dlg, "Rename", f"Rename failed:\n{exc}")
@@ -2164,7 +2185,6 @@ class SettingsTabs:
         self._spin_row(cl, "Max CCG queue size (0 = unrestricted):",
                        ui.nav, 'max_ccg_queue', 0, 100000)
         self._spin_row(cl, "Max jitter queue size:", ui.nav, 'max_jitter_queue', 1, 500)
-        self._spin_row(cl, "Max jitter cache size:", ui.nav, 'max_jitter_cache', 1, 5000)
         self._check_row(cl, "Load saved batch jitter results (slow; read once per project)",
                         ui.settings, 'load_saved_jitter')
         cl.addStretch()

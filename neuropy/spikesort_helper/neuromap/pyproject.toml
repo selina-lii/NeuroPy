@@ -1,0 +1,15 @@
+# metadata only: registers the helper with neuromap; the code is imported from NeuroPy on the server's PYTHONPATH
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spikesort-helper-neuromap"
+version = "0.1.0"
+dependencies = []
+
+[project.entry-points."neuromap.plugins"]
+spikesort = "neuropy.spikesort_helper.server:plugin"
+
+[tool.setuptools]
+packages = []

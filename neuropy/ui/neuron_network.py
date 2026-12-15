@@ -1967,19 +1967,8 @@ class NetworkPanel:
             return None
         if nd_key is None:
             nd_key = ui.key.nd()
-        peak_ch = np.asarray(neurons.peak_channels, dtype=int)
-        # A dataset shipping real per-unit coordinates needs no probe layout to
-        # place its neurons; the probegroup only draws the empty-channel backdrop.
-        xy = (neurons.metadata or {}).get('positions')
-        if xy is not None:
-            return np.asarray(xy, dtype=float), peak_ch
-        pg_info = self._probegroups().get(nd_key)
-        if pg_info is None:
-            return None
-        pg_df   = pg_info.to_dataframe().set_index('channel_id')
-        x = pg_df['x'].reindex(peak_ch).fillna(0.0).to_numpy(dtype=float)
-        y = pg_df['y'].reindex(peak_ch).fillna(0.0).to_numpy(dtype=float)
-        return np.stack([x, y], axis=1), peak_ch
+        xy = ui.cd.nd.positions(nd_key)
+        return None if xy is None else (xy, np.asarray(neurons.peak_channels, dtype=int))
 
     def _shank_label(self, idx: int) -> str:
         """The neuron's shank number, falling back to its index when unknown."""

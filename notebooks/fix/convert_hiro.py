@@ -19,8 +19,8 @@ import numpy as np
 from neuropy.io.datasets.hiro.reader import sessions
 from neuropy.io.nwbwriter import write_nwb
 
-SOURCE = Path('/Users/selinl/Documents/ms_synchrony/hiro')
-DEST = Path('/Users/selinl/Documents/ms_synchrony/hiro_nwb')
+SOURCE = Path.home() / 'Documents/ms_synchrony/hiro'
+DEST = Path.home() / 'Documents/ms_synchrony/hiro_nwb'
 
 
 def convert(s, dest: Path, lfp: bool = True, behavior: bool = True) -> Path | None:

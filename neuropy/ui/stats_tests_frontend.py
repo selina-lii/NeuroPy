@@ -8,6 +8,7 @@ import dataclasses
 import datetime
 from functools import partial
 import pathlib
+import shutil
 from typing import TYPE_CHECKING
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
@@ -33,7 +34,7 @@ from neuropy.ui.app_state import FAMILY_PREFIX, DisplayConfig
 from neuropy.ui.ccg_panel import NormSection, BaselineCSSection
 from neuropy.ui.stats_tests_backend import (
     _BAR_COLORS, DISABLED_METRICS, METRICS, P_ADJUST, PICKERS, PICKER_FIELD, SINGLE_PICKERS, TREND_DEFS, pair_trends,
-    RowConfig, StatsTestBackend, StatsTestConfig, StatsResult, _ViewConfig)
+    RowConfig, StatsTestBackend, StatsTestConfig, StatsResult, TEST_N_GROUPS, TEST_TYPES, _ViewConfig)
 from neuropy.ui.stats_tests_plot import draw_stats_figure, fit_figure_rect
 
 if TYPE_CHECKING:
@@ -52,6 +53,7 @@ class StatsPlotWidget(QWidget, ConfigBound):
         'violin':       (lambda w: w._violin_check.isChecked(),   lambda w, v: w._violin_check.setChecked(v)),
         'outliers':     (lambda w: w._outliers_check.isChecked(), lambda w, v: w._outliers_check.setChecked(v)),
         'sig_brackets': (lambda w: w._sig_check.isChecked(),      lambda w, v: w._sig_check.setChecked(v)),
+        'trend':        (lambda w: w._trend_check.isChecked(),    lambda w, v: w._trend_check.setChecked(v)),
         'show_n':       (lambda w: w._n_check.isChecked(),        lambda w, v: w._n_check.setChecked(v)),
         'wh_ratio':     (lambda w: w._wh_input.text().strip(),    lambda w, v: w._wh_input.setText(v)),
     }
@@ -67,10 +69,12 @@ class StatsPlotWidget(QWidget, ConfigBound):
         self._violin_check   = QCheckBox("Violin")
         self._outliers_check = QCheckBox("Show outliers")
         self._sig_check      = QCheckBox("Sig. brackets")
+        self._trend_check    = QCheckBox("trend ~")
+        self._trend_check.setToolTip("Brackets also mark 0.05 ≤ p < 0.10 with ~")
         self._n_check        = QCheckBox("n in title")
         self._outliers_check.setChecked(True)
         self._n_check.setChecked(True)
-        for chk in (self._violin_check, self._outliers_check, self._sig_check, self._n_check):
+        for chk in (self._violin_check, self._outliers_check, self._sig_check, self._trend_check, self._n_check):
             chk.toggled.connect(self._replot)
             ctrl.addWidget(chk)
         self._rm_outliers_check = QCheckBox("Remove outliers")
@@ -175,7 +179,8 @@ class PairLinesPlot(QWidget):
         return [f"{s} · {i}" for s in sorted({str(k.session) for k in self.nav.cd.ptr})
                 for i in nd.neurons_for(Key(session=s)).neuron_ids]
 
-    def render(self, results: list[StatsResult]) -> None:
+    def render(self, results: list[StatsResult], on_rows: tuple = (0, 0)) -> None:
+        """*on_rows*: the test's own "in rows" bounds, where the spinners start; moving them only redraws."""
         self._results = results
         self._scope.refresh()
         self._res_combo.blockSignals(True)
@@ -186,8 +191,8 @@ class PairLinesPlot(QWidget):
         for spin in (self._on_lo_spin, self._on_hi_spin):
             spin.blockSignals(True)
             spin.setRange(0, len(groups))
-        self._on_lo_spin.setValue(0)
-        self._on_hi_spin.setValue(len(groups))
+        self._on_lo_spin.setValue(on_rows[0])
+        self._on_hi_spin.setValue(on_rows[1] or len(groups))
         for spin in (self._on_lo_spin, self._on_hi_spin):
             spin.blockSignals(False)
         self._index_pairs()
@@ -353,6 +358,7 @@ class StatsRow(QWidget, ConfigBound):
     Owns its widgets and maps them to/from a RowConfig."""
 
     deleted = Signal(object)
+    moved = Signal(object, int)   # (row, -1 up / +1 down)
     follow_toggled = Signal()
     family_picked = Signal(object, list)   # (row, member segments in order)
 
@@ -395,7 +401,8 @@ class StatsRow(QWidget, ConfigBound):
                         single=rkey in SINGLE_PICKERS, followable=True,
                         disabled=DISABLED_METRICS if rkey in SINGLE_PICKERS else (),
                         picker=partial(RulePickerButton, nav) if rkey == 'grp' else None,
-                        display=_segment_display if rkey == 'seg' else None)
+                        display=_segment_display if rkey == 'seg' else None,
+                        families=backend.segment_families if rkey == 'seg' else None)
              for rkey, (_fld, label, plural, prov_attr) in PICKERS.items()], labelled=False)
         self._pickers = self._scope.pickers
         for p in self._pickers.values():
@@ -403,6 +410,11 @@ class StatsRow(QWidget, ConfigBound):
         self._pickers['seg'].selection_changed.connect(self._on_seg_picker)
         rw.addWidget(self._scope)
 
+        for text, step in (("▲", -1), ("▼", 1)):
+            move_btn = QPushButton(text)
+            move_btn.setFixedWidth(22)
+            move_btn.clicked.connect(lambda _c, step=step: self.moved.emit(self, step))
+            rw.addWidget(move_btn)
         del_btn = QPushButton("x")
         del_btn.setFixedWidth(22)
         del_btn.clicked.connect(lambda: self.deleted.emit(self))
@@ -478,6 +490,7 @@ class StatsTestPanel(QWidget, ConfigBound):
     """One stats test: top controls, group rows, result plot."""
 
     renamed = Signal(str)
+    universal_changed = Signal(list)   # the rules every test shares, as edited here
 
     _CONFIG = StatsTestConfig
     _BIND = {
@@ -492,11 +505,15 @@ class StatsTestPanel(QWidget, ConfigBound):
         'greenhouse_geisser': (lambda p: p._gg.isChecked(),     lambda p, v: p._gg.setChecked(v)),
         'thin':          (lambda p: p._thin.value(),            lambda p, v: p._thin.setValue(v)),
         'thin_seed':     (lambda p: p._thin_seed,               lambda p, v: setattr(p, '_thin_seed', v)),
+        'exclude_zero':  (lambda p: p._zero_check.isChecked(),  lambda p, v: p._zero_check.setChecked(v)),
+        'unit':          (lambda p: p._unit_combo.currentText(), lambda p, v: p._unit_combo.setCurrentText(v)),
+        'in_rows_min':   (lambda p: p._in_rows_min.value(),     lambda p, v: p._in_rows_min.setValue(v)),
+        'in_rows_max':   (lambda p: p._in_rows_max.value(),     lambda p, v: p._in_rows_max.setValue(v)),
         'remove_outliers': (lambda p: p._plot._rm_outliers_check.isChecked(),
                             lambda p, v: p._plot._rm_outliers_check.setChecked(v)),
     }
 
-    def __init__(self, nav: 'AppState', dock_state: str = '', parent=None):
+    def __init__(self, nav: 'AppState', dock_state: str = '', universal: list = (), parent=None):
         super().__init__(parent)
         self.nav = nav
         self._dock_state = dock_state   # base64 QMainWindow.saveState: where the docks sit
@@ -511,7 +528,16 @@ class StatsTestPanel(QWidget, ConfigBound):
         self._build()
         self._connect_nav()
         self._add_row()
+        self.set_universal(list(universal))
+        self._universal_check.setChecked(bool(universal))
+        self._universal_btn.selection_changed.connect(self.universal_changed.emit)
         self._add_row()
+
+    def _on_test_type_combo(self, *_) -> None:
+        tt = self._test_type.currentText()
+        # Tukey and Games-Howell correct their own family-wise error; a two-row test makes one comparison
+        self._p_adjust.setEnabled(self._post_hoc.isChecked() and TEST_N_GROUPS[tt][1] is None
+                                  and (self._nonparam.isChecked() or tt == "Repeated-measures ANOVA"))
 
     def _build(self):
         root = QVBoxLayout(self)
@@ -519,9 +545,7 @@ class StatsTestPanel(QWidget, ConfigBound):
         root.setSpacing(4)
 
         self._test_type = make_combo(
-            ["Independent t-test", "Pairwise t-test",
-             "One-way ANOVA + Tukey", "Repeated-measures ANOVA"],
-            200, current="Pairwise t-test")
+            list(TEST_TYPES), 200, current="Pairwise t-test")
         self._sides = make_combo(["Two-sided", "One-sided"], 90)
         self._dir_btn = make_button("A > B", self._toggle_1sided_direction, 60)
         self._nonparam = QCheckBox("nonparametric")
@@ -532,7 +556,7 @@ class StatsTestPanel(QWidget, ConfigBound):
         self._post_hoc.setChecked(True)
         self._post_hoc.setToolTip("Run the ANOVA pairwise post-hoc test")
         self._p_adjust = make_combo(list(P_ADJUST), 170, current='Bonferroni')
-        self._p_adjust.setToolTip("Multiple-comparison correction of the post-hoc p-values (Tukey's HSD corrects its own)")
+        self._p_adjust.setToolTip("Multiple-comparison correction of the post-hoc p-values (Tukey and Games-Howell correct their own)")
         self._gg = QCheckBox("G-G")
         self._gg.setToolTip("Repeated-measures ANOVA: Greenhouse-Geisser sphericity correction. The test assumes the "
                             "differences between every two rows have equal variance; when they do not, p comes out too "
@@ -544,10 +568,26 @@ class StatsTestPanel(QWidget, ConfigBound):
         self._thin.setSpecialValueText("all")
         self._thin.setToolTip("Test this many randomly sampled pairs (the same pairs in every row of a matched test); "
                               "each run draws a new sample")
-        top = widget_row("Test type:",
-                         self._test_type, "Sides:", self._sides, self._dir_btn,
-                         self._nonparam, self._log, self._zscore, self._post_hoc, self._p_adjust, self._gg, None, "thin:", self._thin)
-        root.addLayout(top)
+        self._unit_combo = make_combo(['pairs', 'ref', 'tgt', 'both'], 70)
+        self._unit_combo.setToolTip("What a value belongs to: each pair, or each ref / tgt / any neuron of the rows' pairs, counted once "
+                                    "(the mean of its pairs; a firing rate is the neuron's own), matched across rows")
+        self._zero_check = QCheckBox("exclude 0")
+        self._zero_check.setToolTip("Drop zero values before testing")
+        self._in_rows_min, self._in_rows_max = QSpinBox(), QSpinBox()
+        for box in (self._in_rows_min, self._in_rows_max):
+            box.setRange(0, 99)
+            box.setSpecialValueText("any")
+            box.setToolTip("Test only pairs on (significant) in this many rows (segments), after excluding zeros; the Pair lines tab starts here")
+        self._universal_check = QCheckBox("universal rules")
+        self._universal_check.setToolTip("Every row's pairs also meet these rules")
+        self._universal_btn = RulePickerButton(self.nav, "universal")
+        root.addLayout(widget_row("Test type:", self._test_type, "Sides:", self._sides, self._dir_btn,
+                                  self._nonparam, self._log, self._zscore, self._post_hoc, self._p_adjust, self._gg))
+        root.addLayout(widget_row("unit:", self._unit_combo, "sample pairs:", self._thin, self._zero_check, "in rows:", self._in_rows_min, "–", self._in_rows_max,
+                                  self._universal_check, self._universal_btn))
+        for sig in (self._test_type.currentTextChanged, self._nonparam.toggled, self._post_hoc.toggled):
+            sig.connect(self._on_test_type_combo)
+        self._on_test_type_combo()
 
         rows_pane = QWidget()
         rows_root = QVBoxLayout(rows_pane)
@@ -674,6 +714,7 @@ class StatsTestPanel(QWidget, ConfigBound):
         row.row_id = cfg.id if (cfg and cfg.id) else self.backend._next_id
         self.backend._next_id = max(self.backend._next_id, row.row_id) + 1
         row.deleted.connect(self._del_row)
+        row.moved.connect(self._move_row)
         row.follow_toggled.connect(self._sync_follows)
         row.family_picked.connect(self._on_family_picked)
         row._pickers['seg'].selection_changed.connect(lambda _p: self._rebuild_blocks())
@@ -718,6 +759,16 @@ class StatsTestPanel(QWidget, ConfigBound):
             self._rows.remove(row)
         row.deleteLater()
         self._rebuild_blocks()   # before re-binding: a re-bound picker re-places blocks that may span the gone row
+        self._sync_follows()
+
+    def _move_row(self, row: StatsRow, step: int):
+        i = self._rows.index(row)
+        j = i + step
+        if not 0 <= j < len(self._rows):
+            return
+        self._rows[i], self._rows[j] = self._rows[j], self._rows[i]
+        self._rows_area.removeWidget(row)
+        self._rows_area.insertWidget(j, row)
         self._sync_follows()
 
     def _sync_follows(self):
@@ -814,6 +865,9 @@ class StatsTestPanel(QWidget, ConfigBound):
 
     # -- config --------------------------------------------------------------
 
+    def set_universal(self, rules: list) -> None:
+        self._universal_btn.set_selected(rules)
+
     # -- run -----------------------------------------------------------------
     def _sync_backend(self):
         """Hand the backend what only the widgets know; it owns everything else."""
@@ -822,6 +876,7 @@ class StatsTestPanel(QWidget, ConfigBound):
         b.test_config = self.config
         b.view_config = self._plot.config
         b.rows = [r.config for r in self._rows]
+        b.universal_rules = self._universal_btn.selected if self._universal_check.isChecked() else []
 
     def _run(self):
         if self._thread is not None:
@@ -889,7 +944,7 @@ class StatsTestPanel(QWidget, ConfigBound):
 
     def _show_plot(self):
         self._plot.render(self.results)
-        self._lines.render(self.results)
+        self._lines.render(self.results, (self.test_config.in_rows_min, self.test_config.in_rows_max))
 
     def _on_fullscreen_btn(self):
         """Lift the plot tabs into a full-screen window; closing it puts them back."""
@@ -940,6 +995,13 @@ class StatsTestPanel(QWidget, ConfigBound):
             return
         default = self._loaded_name or datetime.datetime.now().strftime('%y-%m-%d-%H-%M-%S')
         def _do_save(name):
+            path = self.backend.save_dir / f"{name}.json"
+            if path.exists():
+                if QMessageBox.question(self, "Overwrite?", f"'{name}' already exists. Overwrite it? The old file is kept in .history/.") \
+                        != QMessageBox.StandardButton.Yes:
+                    return
+                (path.parent / '.history').mkdir(exist_ok=True)
+                shutil.copy2(path, path.parent / '.history' / f"{name}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json")
             self._sync_backend()
             self.backend.save(name, **self._widget_state())
             self._loaded_name = name
@@ -967,11 +1029,14 @@ class StatsTestPanel(QWidget, ConfigBound):
 class StatsTestTabs(QTabWidget):
     """Floating window of stats tests as browser-style tabs: '+' opens one, x closes one."""
 
-    def __init__(self, nav: 'AppState', dock_state: str = '', parent=None):
+    universal_changed = Signal(list)
+
+    def __init__(self, nav: 'AppState', dock_state: str = '', universal: list = (), parent=None):
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.Window)
         self.nav = nav
         self._dock_state = dock_state
+        self.universal = list(universal)   # the universal rules every test starts with and shares
         self._opened = 0
         self.setWindowTitle("Stats Tests")
         self.setTabsClosable(True)
@@ -983,9 +1048,16 @@ class StatsTestTabs(QTabWidget):
 
     def _on_new_tab_btn(self) -> None:
         self._opened += 1
-        panel = StatsTestPanel(self.nav, self.dock_state())
+        panel = StatsTestPanel(self.nav, self.dock_state(), self.universal)
         panel.renamed.connect(lambda name: self.setTabText(self.indexOf(panel), name))
+        panel.universal_changed.connect(self.share_universal)
         self.setCurrentIndex(self.addTab(panel, f"Test {self._opened}"))
+
+    def share_universal(self, rules: list) -> None:
+        self.universal = list(rules)
+        self.universal_changed.emit(self.universal)
+        for i in range(self.count()):
+            self.widget(i).set_universal(self.universal)
 
     def dock_state(self) -> str:
         """The open tab's arrangement, else the one this window was opened with."""

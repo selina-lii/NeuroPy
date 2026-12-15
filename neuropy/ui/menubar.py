@@ -14,7 +14,8 @@ from neuropy.ui.app_state import _ALL_SESSION_MARKER
 from neuropy.ui.dialogs import (AddProjectDialog, ExportOptionsDialog, ManageGroupsDialog,
                                 SettingsDialog)
 from neuropy.ui.group_ccg_overlay import GroupCCGOverlayDialog
-from neuropy.ui.jitter_ui import JitterBatchDialog
+from neuropy.ui.pair_jobs import PairBatchDialog
+from neuropy.ui.plugin_hooks import qt_plugins
 from neuropy.ui.utils import AddableDropdown, QueueDialog, chip_button, make_button
 
 if TYPE_CHECKING:
@@ -349,11 +350,13 @@ class ReviewMenuBar:
         mod_menu = mb.addMenu("Modules")
         stats_menu = mod_menu.addMenu("Stats tests")
         stats_menu.addAction("Run stats test…", w._show_stats_panel)
-        jitter_menu = mod_menu.addMenu("Jitter")
-        jitter_menu.addAction("Run batch…", lambda: JitterBatchDialog(w.nav, w).exec())
-        jitter_menu.addAction("View queue…", lambda: QueueDialog(
-            w.jitter_mgr.jitter_worker._runner, "Jitter Queue", parent=w).exec())
-        jitter_menu.addAction("Clear queue", w.jitter_mgr.clear_queue)
+        for mgr in w.pair_methods:   # one queue: either menu shows and clears every method's pairs
+            method_menu = mod_menu.addMenu(mgr.LABEL)
+            method_menu.addAction("Run batch…", lambda m=mgr: PairBatchDialog(w.nav, m.METHOD, w).exec())
+            method_menu.addAction("View queue…", lambda: QueueDialog(w.pair_jobs.runner, "Pair Job Queue", parent=w).exec())
+            method_menu.addAction("Clear queue", w.pair_jobs.clear_queue)
+        for q in qt_plugins():
+            q.menu(mod_menu, w)
         ccg_menu = mod_menu.addMenu("Custom CCG")
         worker = w.custom_mgr.worker
         ccg_menu.addAction("View queue…", lambda: QueueDialog(

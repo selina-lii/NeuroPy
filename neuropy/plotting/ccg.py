@@ -742,6 +742,12 @@ class RenderContext:
     peak_fit: Optional[object] = None   # PeakSet overlaid on the CCG
     peak_label: Optional[dict] = None   # the hand-set {'center', 'edge'} in ms
     peak_template: Optional[object] = None   # PeakSet held to peak_label
+    cs_peak_mode: str = 'off'
+    cs_peak_fit: Optional[object] = None   # the PeakSet a peak-mode CS reads: the window fit, or the area fit
+    cs_peak_windows: Optional[list] = None   # seconds; empty when the CS fell back to the test window
+    cs_peak_base: Optional[np.ndarray] = None   # the plotted baseline
+    cs_peak_scale: float = 1.0   # the norms' factor from raw counts onto the plotted CCG
+    overlays: tuple = ()   # a module's marks, each drawn by its draw(plot, ctx, geom)
 
 
 def render_ccg_png(ctx: RenderContext, png_path: str, dpi: int = 100) -> None:

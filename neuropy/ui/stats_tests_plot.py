@@ -7,7 +7,7 @@ from matplotlib.transforms import blended_transform_factory, offset_copy
 from neuropy.ui.pair_selection_panel import SelectionData
 from neuropy.ui.ui_common import UITheme
 from neuropy.ui.stats_tests_backend import (
-    _BAR_COLORS, StatsTestBackend, StatsTestConfig, _ViewConfig, _star, pairwise_pvals, plot_ns)
+    _BAR_COLORS, StatsTestConfig, _ViewConfig, _star, pairwise_pvals, plot_ns)
 
 
 def _mean_sem(x) -> tuple:
@@ -17,10 +17,11 @@ def _mean_sem(x) -> tuple:
 
 
 BRACKET_PT = 11   # one bracket row above the axes, in points: fixed, so a short plot does not crowd them
+INSIDE_STEP = 0.08   # one bracket row inside the axes, as a share of the data's y-range
 
 
 def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
-                     paired=False, sig_pairs=(), one_sample=False) -> int:
+                     paired=False, sig_pairs=(), one_sample=False, median=False, flagged=frozenset()) -> int:
     """One panel of the stats figure: bars or violins, jittered points, pairing lines; returns the bracket levels drawn above it."""
     if not groups:
         ax.axis('off')
@@ -51,13 +52,12 @@ def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
         if nonempty:
             vp = ax.violinplot([a for _, a, _ in nonempty],
                                positions=[x for x, _, _ in nonempty],
-                               showmedians=True, showextrema=True, widths=0.6)
+                               showmeans=not median, showmedians=median, showextrema=True, widths=0.6)
             for i, pc in enumerate(vp.get('bodies', [])):
                 pc.set_facecolor(nonempty[i][2]); pc.set_alpha(0.85)
                 pc.set_edgecolor(t.fg_muted); pc.set_linewidth(0.8)
-            med = vp.get('cmedians')
-            if med:
-                med.set_linewidth(2); med.set_color(fg)
+            centre = vp.get('cmedians' if median else 'cmeans')
+            centre.set_linewidth(2); centre.set_color(fg)
     else:
         stats = [_mean_sem(a) for a in arrays]   # one pass: bar height and its error bar
         ax.bar(xs, [m for m, _ in stats], yerr=[e for _, e in stats],
@@ -78,7 +78,7 @@ def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
     for i, (arr, xpos) in enumerate(zip(arrays, all_xpos)):
         if arr.size == 0:
             continue
-        out_idx = set(StatsTestBackend.outlier_indices(groups[i]))   # plot groups are already on the test scale
+        out_idx = {j for j, p in enumerate(pairs_lists[i]) if p in flagged}   # the test's own flags: removed ones are gone
         if view.outliers:
             ax.scatter(xpos, arr, s=14, color=fg, alpha=0.2, lw=0, zorder=2)
             for j in out_idx:
@@ -98,11 +98,13 @@ def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
         return 0
     nm2x = {n: x for n, x in zip(names, xs)}
     starred = [(r['a'], r['b'] or r['a'], s) for r in sig_pairs
-               if r['a'] in nm2x and (r['b'] or r['a']) in nm2x and (s := _star(r['p_adj'])) is not None]
+               if r['a'] in nm2x and (r['b'] or r['a']) in nm2x and (s := _star(r['p_adj'], view.trend)) is not None]
     if not starred:
         return 0
     # above the plot box: the data keep their y-range; brackets that do not overlap share a row
     top = blended_transform_factory(ax.transData, ax.transAxes)
+    lo, hi = ax.get_ylim()
+    step = (hi - lo) * INSIDE_STEP
     starred.sort(key=lambda t: abs(nm2x[t[0]] - nm2x[t[1]]))
     rows: list[list[tuple]] = []
     for a_nm, b_nm, star in starred:
@@ -111,10 +113,18 @@ def _draw_group_axes(ax, groups, title, view: '_ViewConfig', *, dark: bool,
         if lv == len(rows):
             rows.append([])
         rows[lv].append((x0, x1))
-        at = offset_copy(top, fig=ax.figure, y=6 + lv * BRACKET_PT, units='points')
+        if view.sig_inside:   # in data space above the data, so the figure gives up no margin
+            at, y = ax.transData, hi + lv * step
+        else:
+            at, y = offset_copy(top, fig=ax.figure, y=6 + lv * BRACKET_PT, units='points'), 1.0
         if x0 != x1:   # a one-sample star stands alone; tick-down markers close the bracket's ends
-            ax.plot([x0, x1], [1.0, 1.0], color=fg, lw=0.9, marker=3, markersize=3, clip_on=False, transform=at)
-        ax.text((x0 + x1) / 2, 1.0, star, ha='center', va='bottom', fontsize=8, color=fg, clip_on=False, transform=at)
+            ax.plot([x0, x1], [y, y], color=fg, lw=0.9, marker=3, markersize=3, clip_on=False, transform=at)
+        ax.text((x0 + x1) / 2, y, star, ha='center', va='center', fontsize=8, color=fg, clip_on=False,   # set into the line
+                bbox=dict(fc=ax.get_facecolor(), ec='none', pad=0.6),
+                transform=offset_copy(at, fig=ax.figure, y=-3, units='points'))   # '*' sits high in its box
+    if view.sig_inside:
+        ax.set_ylim(lo, hi + (len(rows) + 0.5) * step)
+        return 0
     ax.set_title(title, fontsize=9, pad=8 + len(rows) * BRACKET_PT)
     return len(rows)
 
@@ -142,7 +152,9 @@ def draw_stats_figure(fig, results: list, view: '_ViewConfig',
         first_ax = first_ax if first_ax is not None else ax
         levels = max(levels, _draw_group_axes(ax, groups, title, view, dark=dark, paired=is_paired,
                                               sig_pairs=pairwise_pvals(sr.res, groups) if view.sig_brackets else (),
-                                              one_sample=sr.is_one_sample))
+                                              one_sample=sr.is_one_sample,
+                                              median=bool(test_config and test_config.nonparametric),
+                                              flagged={g['pairs'][j] for gi, g in enumerate(sr.flagged_groups) for j in sr.outliers.get(gi, [])}))
         if sr.log_shift is not None:
             ax.set_ylabel(f"log(value + {sr.log_shift:.4g})" if sr.log_shift else "log(value)")
         if sr.zscored:

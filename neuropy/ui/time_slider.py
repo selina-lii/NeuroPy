@@ -476,9 +476,9 @@ class TimeSliderBackend:
         self.per_theme_label_state.setdefault(self.current_theme, {})[label] = active
 
     def theme_whitelist(self, theme: str) -> list:
-        """Labels checked in the legend for *theme* (unrecorded = checked)."""
+        """Labels checked in the legend for *theme* (unrecorded = checked), NONE (the gaps) among them."""
         saved = self.per_theme_label_state.get(theme, {})
-        labels = sorted({lb for _, _, lb in self.all_theme_bounds.get(theme, [])})
+        labels = sorted({lb for _, _, lb in self.all_theme_bounds.get(theme, [])} | {'NONE'})
         return [lb for lb in labels if saved.get(lb, True)]
 
     def custom_windows(self) -> dict:
@@ -695,7 +695,7 @@ class TimeSliderPanel(QWidget):
         custom_lay.addWidget(QLabel("Custom CCGs:"))
         self._custom_picker = ListPickerButton(
             "Custom CCGs", plural="custom CCGs", select_all_when_empty=False, ordered=True,
-            refresh_provider=self.backend.custom_items)
+            refresh_provider=self.backend.custom_items, families=self.backend.custom_families)
         self._custom_picker.setFixedWidth(180)
         custom_lay.addWidget(self._custom_picker)
         custom_set_btn = QPushButton("Set"); custom_set_btn.clicked.connect(self._on_custom_set_btn)

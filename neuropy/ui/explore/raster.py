@@ -27,8 +27,8 @@ class RasterPlot(pg.PlotWidget):
         owner = [np.full(len(s), -1) for s in flash.spikes]
         row = {nid: i for i, nid in enumerate(flash.neurons)}
         for e, (a, b, _, ev) in reversed(list(enumerate(flash.edges))):   # the pair's own edge wins
-            owner[row[a]][ev.ref_idx] = e
-            owner[row[b]][ev.tgt_idx] = e
+            owner[row[a]][ev.ref_idx[flash.lit[e]]] = e
+            owner[row[b]][ev.tgt_idx[flash.lit[e]]] = e
         styles = [(-1, _PLAIN_RGB, 1)] + [(e, edge[2], 2) for e, edge in enumerate(flash.edges)]
         self.layers = []
         for e, rgb, width in styles:

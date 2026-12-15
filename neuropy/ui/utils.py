@@ -527,6 +527,21 @@ def sync_follow_column(pickers: list) -> None:
                      if p.following else None)
 
 
+FAMILY_PREFIX = '⊞ '   # marks a segment family among plain segments in pickers
+_MEMBER_ROLE = Qt.ItemDataRole.UserRole + 1   # a family member's row, folded under its family
+
+
+def fold_families(items: list, families: dict) -> list:
+    """*items* with each family whose members are all there folded into its picker item, at its first member's place."""
+    owner = {m: f for f, ms in families.items() if ms and set(ms) <= set(items) for m in ms}
+    out = []
+    for x in items:
+        y = FAMILY_PREFIX + owner[x] if x in owner else x
+        if y not in out:
+            out.append(y)
+    return out
+
+
 class ListPickerButton(QPushButton):
     """Button that opens a multi-select dialog. Text auto-summarizes selection."""
     selection_changed = Signal(list)
@@ -535,9 +550,10 @@ class ListPickerButton(QPushButton):
     def __init__(self, title: str, items: list[str] = (), plural: str = "items",
                  refresh_provider=None, select_all_when_empty: bool = True,
                  add_name: str = None, ordered: bool = False, followable: bool = False,
-                 single: bool = False, disabled_items=(), display=None, parent=None):
+                 single: bool = False, disabled_items=(), display=None, families=None, parent=None):
         super().__init__(parent)
         self._display = display or (lambda item: ('', item))   # item -> (section, shown text)
+        self._families = families or dict   # () -> {family: members}; members fold under the family's row
         self._single = single                       # one choice: no Select all/none, picking closes
         self._disabled = set(disabled_items)        # listed but unpickable
         self._leader = None
@@ -644,21 +660,35 @@ class ListPickerButton(QPushButton):
             items = ([x for x in self._selected if x in self._items]
                      + [x for x in self._items if x not in self._selected]
                      if self._ordered else self._items)
+            fams = {FAMILY_PREFIX + f: [m for m in ms if m in items] for f, ms in self._families().items()
+                    if FAMILY_PREFIX + f in items}
+            folded = {m for ms in fams.values() for m in ms}
             section = ''
+
+            def _add(item, text, hidden=False):
+                it = QListWidgetItem(text)
+                it.setData(Qt.ItemDataRole.UserRole, item)
+                it.setData(_MEMBER_ROLE, hidden)
+                if item in self._disabled:
+                    it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                lst.addItem(it)
+                it.setHidden(hidden)
+                if item in keep and item not in self._disabled:
+                    it.setSelected(True)
+
             for item in items:
+                if item in folded:
+                    continue
                 sec, text = self._display(item)
                 if sec != section:
                     section = sec
                     header = QListWidgetItem(f"─── {sec} ───")
                     header.setFlags(Qt.ItemFlag.NoItemFlags)
                     lst.addItem(header)
-                it = QListWidgetItem(text)
-                it.setData(Qt.ItemDataRole.UserRole, item)
-                if item in self._disabled:
-                    it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-                lst.addItem(it)
-                if item in keep and item not in self._disabled:
-                    it.setSelected(True)
+                _add(item, f"{text} ({len(fams[item])})" if item in fams else text)
+                for m in fams.get(item, []):
+                    _add(m, f"      {self._display(m)[1]}", hidden=True)
+            members_check.toggled.emit(members_check.isChecked())
 
         # Selection order is the stored order, so a later pick stacks after an earlier one.
         click_order = [x for x in self._selected if x in self._items]
@@ -668,9 +698,14 @@ class ListPickerButton(QPushButton):
             click_order[:] = [x for x in click_order if x in set(live)]
             click_order.extend(x for x in live if x not in click_order)
 
+        members_check = QCheckBox("show family members")
+        members_check.toggled.connect(lambda on: [lst.item(i).setHidden(not on) for i in range(lst.count())
+                                                  if lst.item(i).data(_MEMBER_ROLE)])
         _populate()
         lst.itemSelectionChanged.connect(_on_selection_changed)
         lay.addWidget(lst)
+        if self._families():
+            lay.addWidget(members_check)
         btns = QHBoxLayout()
         if not self._single:
             sel_all = QPushButton("Select all")
@@ -716,16 +751,20 @@ class ListPickerButton(QPushButton):
 
     def _update_label(self):
         n, total = len(self._selected), len(self._items)
+        fams = self._families() if n else {}
+        shown = [self._display(x)[1] + (f" ×{len(fams[x.removeprefix(FAMILY_PREFIX)])}" if x.removeprefix(FAMILY_PREFIX) in fams
+                                        and x not in self._selected else '')
+                 for x in fold_families(self._selected, fams)]
         if self._single:
             self.setText(self._display(self._selected[0])[1] if n else f"{self._title}: None")
         elif n == 0 and not self._select_all_when_empty:
             self.setText(f"{self._title}: None")
         elif n == 0 or n == total:
             self.setText(f"{self._title}: All")
-        elif n == 1:
-            self.setText(self._display(self._selected[0])[1])
+        elif len(shown) <= 2:
+            self.setText(', '.join(shown))
         else:
-            self.setText(f"{self._title}: {n} {self._plural}")
+            self.setText(f"{self._title}: {len(shown)} {self._plural}")
 
 
 @dataclass(frozen=True)
@@ -742,6 +781,7 @@ class ScopeField:
     select_all_when_empty: bool = True
     all_option: bool = False   # lead with '(all)'; it, or nothing picked, reads as every option
     display: Callable = None   # item -> (section, shown text); see ListPickerButton
+    families: Callable = None  # () -> {family: members}; see ListPickerButton
     picker: Callable = None    # ListPickerButton subclass factory, e.g. a rule picker; None = plain list
 
 
@@ -765,7 +805,8 @@ class ScopePicker(QWidget):
             p = (f.picker or ListPickerButton)(f.label, items(), plural=f.plural, refresh_provider=items,
                                  select_all_when_empty=f.select_all_when_empty,
                                  add_name=f.add_name, followable=f.followable,
-                                 single=f.single, disabled_items=f.disabled, display=f.display)
+                                 single=f.single, disabled_items=f.disabled, display=f.display,
+                                 families=f.families)
             p.selection_changed.connect(lambda *_: self.selection_changed.emit())
             if f.all_option:
                 p.set_selected([ALL_OPTION])

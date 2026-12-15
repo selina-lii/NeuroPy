@@ -43,6 +43,10 @@ terse. No explanatory comments, no prints.
   duplicates get deleted, not polished.
 - Imports at the top of the file, never inside a function.
 - Root cause over band-aid. Probe first; ask before ~10+ new lines.
+- Rewrite over patch: if a fix can't be made confidently in one round, or reading the code, tracing its call stacks
+  and writing a fix clear of other features feels effortful, refactor that part around one model instead, every
+  feature kept exactly, what it replaces deleted. As features accumulate, rewrite to fit the fuller picture.
+  See `design_docs/REWRITE_OVER_PATCH.md`.
 - Never delete working behavior to make a bug disappear.
 
 ## Architecture
@@ -55,12 +59,15 @@ terse. No explanatory comments, no prints.
 ## Testing
 
 Mirror the real data, then run against the actual dataset. Interpreter:
-`/Users/selinl/miniforge3/envs/NeuroPy2/bin/python`. For headless Qt:
+`~/miniforge3/envs/NeuroPy2/bin/python`. For headless Qt:
 
 ```bash
 QT_QPA_PLATFORM=offscreen \
-QT_QPA_PLATFORM_PLUGIN_PATH=/Users/selinl/miniforge3/envs/NeuroPy2/lib/python3.11/site-packages/PySide6/Qt/plugins/platforms
+QT_QPA_PLATFORM_PLUGIN_PATH=~/miniforge3/envs/NeuroPy2/lib/python3.11/site-packages/PySide6/Qt/plugins/platforms
 ```
 
-The GUI is launched from a separate process: `notebooks/run_ccg_gui.py`
+The GUI is launched from a separate process: `scripts/run_ccg_gui.py`
 (`app.exec()` blocks a Jupyter kernel's heartbeat).
+
+## Other
+Run long Bash commands (e2e tests, servers, builds) with run_in_background and wait for the completion notice; continue working in the mean time.

@@ -22,7 +22,7 @@ from neuropy.analyses.utils import _compact_json_str, JsonSavable, combo_header,
 from neuropy.analyses.view_spec import NEURON_VIEW, PAIR_VIEW, NeuronView, PairView, ViewSpec
 from neuropy.ui.ui_common import cell_areas, is_special_group
 from neuropy.ui.pair_selection_panel import SelectionDataset
-from neuropy.ui.utils import Tunable
+from neuropy.ui.utils import FAMILY_PREFIX, Tunable
 from neuropy.utils.data_storage_util import atomic_write_json
 
 if TYPE_CHECKING:
@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 
 # Whole-session view == the permanent dim0[0]='all' segment (no virtual sum view any more).
 _ALL_SEGS = "all"
-FAMILY_PREFIX = '⊞ '   # marks a segment family among plain segments in pickers
 ALL_PAIRS = '(all pairs)'   # stats-panel "every valid pair" group choice
 SIG_CHIP_COLOR = '#90EE90'  # default chip background when no other source supplies one
 SEG_ON_COLOR   = '#4E9A4E'  # hand-set on: darker than the p-value green it overrides
@@ -104,6 +103,7 @@ class DisplayConfig(JsonSavable):
     peak_tolerance: float = 1.0
     peak_loss: str = 'gaussian'   # 'poisson' fits the raw counts by likelihood
     cs_tail_extend: str = ''   # extend set the tailed baseline reads; '' = the native window
+    baseline_store: str = ''   # the fit store a stored baseline's CS reads, e.g. a thinned one; '' = its own
     show_test_window: bool = True
     show_tail_window: bool = False
     show_p: bool = True
@@ -113,6 +113,8 @@ class DisplayConfig(JsonSavable):
         super().__setstate__(state)
         if vars(self).pop('cs_peak_fit', False):   # the one peak mode there was: the half-max width
             self.cs_peak_mode = 'fwhm'
+        if (store := vars(self).pop('inference_store', None)) is not None:
+            self.baseline_store = store
         if self.tail_window and not isinstance(self.tail_window[0], (list, tuple)):
             begin, end = self.tail_window   # a flat pair meant the flanks outside it
             self.tail_window = [[None, begin], [end, None]]
@@ -168,6 +170,7 @@ class AppState(QObject):
     peak_tolerance       = NavField("peak_tolerance", coerce=float, on_display="peak_tolerance")
     peak_loss            = NavField("peak_loss", on_display="peak_loss")
     cs_tail_extend       = NavField("cs_tail_extend", on_display="cs_tail_extend")
+    baseline_store       = NavField("baseline_store", on_display="baseline_store")
     show_test_window     = NavField("show_test_window", coerce=bool, on_display="show_test_window")
     show_tail_window     = NavField("show_tail_window", coerce=bool, on_display="show_tail_window")
     show_p               = NavField("show_p", coerce=bool, on_display="show_p")
@@ -178,10 +181,8 @@ class AppState(QObject):
                                 and nav.root.neuron_view.render())   # the view is built on first visit
     max_ccg_queue = Tunable(0, on_change=lambda nav, v: setattr(   # 0 = unrestricted
         nav.root.custom_mgr.worker._runner, '_max_queue', v))
-    max_jitter_queue = Tunable(50, on_change=lambda nav, v: setattr(
-        nav.root.jitter_mgr.jitter_worker._runner, '_max_queue', v))
-    max_jitter_cache = Tunable(500, on_change=lambda nav, v:
-                               nav.root.jitter_mgr.jitter_worker._cache.resize(v))
+    max_jitter_queue = Tunable(50, on_change=lambda nav, v: setattr(   # the queue every pair method shares
+        nav.root.pair_jobs.runner, '_max_queue', v))
 
     def __init__(self, cd: 'CCGDataset', key: Key):
         super().__init__()

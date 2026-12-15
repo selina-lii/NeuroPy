@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt.QtCore import Qt, QTimer
-from pyqtgraph.Qt.QtWidgets import (QDoubleSpinBox, QComboBox, QHBoxLayout, QLabel, QPushButton,
+from pyqtgraph.Qt.QtWidgets import (QCheckBox, QDoubleSpinBox, QComboBox, QHBoxLayout, QLabel, QPushButton,
                                     QSizePolicy, QSpinBox, QSplitter, QTabWidget, QVBoxLayout,
                                     QWidget)
 
@@ -79,6 +79,18 @@ class ExplorePanel(QWidget):
         self.window_spin.setSuffix(' s window')
         self.window_spin.setEnabled(False)
         self.window_spin.valueChanged.connect(lambda _v: self._refresh())
+        self.highlight_check = QCheckBox('highlight lag')
+        self.highlight_check.setToolTip("colour spike pairs whose lag (tgt minus ref) falls in this range")
+        self.highlight_check.setChecked(True)
+        self.highlight_check.toggled.connect(self._on_highlight_check)
+        self.lag_lo_spin, self.lag_hi_spin = QDoubleSpinBox(), QDoubleSpinBox()
+        for spin, v in ((self.lag_lo_spin, 1.0), (self.lag_hi_spin, 4.0)):
+            spin.setRange(-1000.0, 1000.0)
+            spin.setDecimals(1)
+            spin.setValue(v)
+            spin.setSuffix(' ms')
+            spin.valueChanged.connect(self._on_highlight_check)
+        self.flash.set_lags((1.0, 4.0))
         self.time_lbl = QLabel('')
         self.time_lbl.setFixedWidth(self.time_lbl.fontMetrics().horizontalAdvance('00:00:00 – 00:00:00 '))   # a reflow would redraw the waveform canvas
 
@@ -88,7 +100,8 @@ class ExplorePanel(QWidget):
         for w in (self.source_combo, self.norm_combo):
             transport.addWidget(w)
         transport.addStretch(1)
-        for w in (self.mode_combo, self.window_spin, self.step_spin, self.fps_spin, self.time_lbl):
+        for w in (self.mode_combo, self.window_spin, self.step_spin, self.fps_spin, self.time_lbl,
+                  self.highlight_check, self.lag_lo_spin, QLabel('to'), self.lag_hi_spin):
             timing.addWidget(w)
         timing.addStretch(1)
 
@@ -186,6 +199,15 @@ class ExplorePanel(QWidget):
                         (ref, tgt), self.events, self.extras)
         self.raster.load(self.flash)
         self.tabs.setCurrentWidget(self.raster if len(self.flash.neurons) > 2 else self.plot)
+
+    def _on_highlight_check(self, *_) -> None:
+        on = self.highlight_check.isChecked()
+        self.lag_lo_spin.setEnabled(on)
+        self.lag_hi_spin.setEnabled(on)
+        self.flash.set_lags((self.lag_lo_spin.value(), self.lag_hi_spin.value()) if on else None)
+        if self.loaded is not None:
+            self.raster.load(self.flash)
+            self._show()
 
     def _set_extras(self, extras: list) -> None:
         self.extras = extras

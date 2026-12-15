@@ -4,8 +4,13 @@ Package for analyzing ephys data using python.
 ### Overview
 This package is primarily developed for hippocampal recordings, but can also be used for general ephys data.
 
+### Suite
+1. **spikesort_helper** (`neuropy/spikesort_helper`): before sorting, recordings as Inspoboard boards, fragments joined, bad windows marked.
+2. **ccg_gui** (NeuroPy, `neuropy/ui`): the Qt CCG viewer.
+3. **insponeuro** (`../neuromap`): the 3D workspace for pairs and CCGs.
+
 ### CCGViewer GUI
-Launch CCGViewer with `python ./run_ccg_gui.py` or from `notebooks/CCG_gui.ipynb`.
+Launch CCGViewer with `python scripts/run_ccg_gui.py` or from `notebooks/CCG_gui.ipynb`.
 
 
 **View CCGs**

@@ -19,13 +19,7 @@ except ImportError:
     cp = None
 
 
-import collections as _collections
 
-JitterTask = _collections.namedtuple(
-    'JitterTask',
-    ['tag', 'ref', 'tgt', 'njitter', 'res_key', 'bin_size_eff', 'seg_arg', 't0', 't1', 'nd_key'],
-    defaults=[None, None, None, None],
-)
 
 
 class JitterType(Enum):
@@ -250,7 +244,7 @@ class Jitter:
     def _compute_jitter_ccg_one(self, ref_ind, tgt_ind, j_trains):
         """Single-ref jitter CCG via spike_correlations. Returns shape [1, njitter, n_bins].
 
-        Used by jitter_worker (always n_ref=1). Builds one combined Neurons
+        Used by JitterMethod.run_pair (always n_ref=1). Builds one combined Neurons
         object with all njitter jittered trains and calls spike_correlations once.
         """
         ccg_conf = self.conf.ccg

@@ -1,0 +1,5546 @@
+{
+ "nsd_post_quarters": {
+  "test": "sfn_nsd_post4.json",
+  "res": "highres",
+  "caption": "NSD POST quarters, PYR->INT best/good/ok (RM-ANOVA)",
+  "size": [
+   5.6,
+   5.29
+  ],
+  "title": "NSD POST",
+  "view": {
+   "trend": true,
+   "sig_brackets": true,
+   "sig_inside": true
+  },
+  "final": true,
+  "chunks": [
+   "post1",
+   "post2",
+   "post3",
+   "post4"
+  ],
+  "chunk_text": "POST (9 h) in four chunks"
+ },
+ "sd_rs": {
+  "test": "sfn_post4_SD-sd+rs increased in sd, decrease in rs.json",
+  "res": "highres",
+  "caption": "SD1/SD2/RS1/RS2, PYR->INT pairs increased in SD, decreased in RS (RM-ANOVA)",
+  "size": [
+   5.6,
+   5.29
+  ],
+  "title": "SD -> RS",
+  "final": true,
+  "chunks": [
+   "SD1",
+   "SD2",
+   "RS1",
+   "RS2"
+  ],
+  "chunk_text": "SD (5 h), then recovery sleep",
+  "view": {
+   "sig_brackets": true,
+   "sig_inside": true
+  }
+ },
+ "nsd_hourly": {
+  "test": "sfn_NSD_postByTheHour.json",
+  "res": "highres",
+  "caption": "NSD POST by the hour (RM-ANOVA)",
+  "size": [
+   6.49,
+   2.645
+  ],
+  "title": "NSD",
+  "ticks": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9"
+  ],
+  "xlabel": "time (h)",
+  "hours": true,
+  "dots": false,
+  "final": true,
+  "view": {
+   "sig_brackets": false,
+   "sig_inside": false
+  }
+ },
+ "states_nsd": {
+  "test": "sfn_post4_NSD_sleepstates.json",
+  "res": "highres",
+  "caption": "NSD sleep states (RM-ANOVA)",
+  "size": [
+   5.51,
+   5.29
+  ],
+  "title": "NSD",
+  "view": {
+   "trend": true,
+   "sig_brackets": true,
+   "sig_inside": true
+  },
+  "final": true
+ },
+ "states_sd": {
+  "test": "sfn_post4_SD_sleepstates.json",
+  "res": "highres",
+  "caption": "SD sleep states (RM-ANOVA)",
+  "size": [
+   5.51,
+   5.29
+  ],
+  "title": "SD",
+  "final": true,
+  "view": {
+   "sig_brackets": true,
+   "sig_inside": true
+  }
+ },
+ "ripple": {
+  "test": "sfn_ripple has higher cs, consistent in sd and nsd.json",
+  "res": "highres",
+  "caption": "Ripple vs non-ripple CS, NSD + SD (independent t-test)",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "NSD + SD",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  }
+ },
+ "ripple_sd": {
+  "res": "highres",
+  "size": [
+   3.26,
+   5.29
+  ],
+  "final": true,
+  "test": "sfn_SD_ripple.json",
+  "caption": "SD ripple vs non-ripple CS (independent t-test)",
+  "title": "SD",
+  "view": {
+   "sig_brackets": true,
+   "sig_inside": true
+  }
+ },
+ "nsd_overview": {
+  "pending": "NSD all pairs pre/maze/post/remaze: build in Qt",
+  "cats": [
+   "pre",
+   "maze",
+   "post",
+   "remaze"
+  ],
+  "size": [
+   5.135,
+   6.1
+  ],
+  "title": "NSD"
+ },
+ "sd_overview": {
+  "pending": "SD all pairs pre/maze/SD/RS/remaze: build in Qt",
+  "cats": [
+   "pre",
+   "maze",
+   "SD",
+   "RS",
+   "remaze"
+  ],
+  "size": [
+   5.135,
+   6.1
+  ],
+  "title": "SD"
+ },
+ "nsd_overview_inc": {
+  "test": ".history/sfn_nsd pairs with increased CS over whole recording_20261112_013411.json",
+  "res": "highres",
+  "caption": "NSD increased subset",
+  "size": [
+   5.51,
+   5.29
+  ],
+  "title": "NSD increased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "pre",
+   "maze",
+   "post4",
+   "remaze"
+  ]
+ },
+ "nsd_overview_dec": {
+  "test": "sfn_nsd pairs with decreased CS over whole recording.json",
+  "res": "highres",
+  "caption": "NSD decreased subset",
+  "size": [
+   5.51,
+   5.29
+  ],
+  "title": "NSD decreased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "pre",
+   "maze",
+   "post4",
+   "remaze"
+  ]
+ },
+ "pie_E_PYR-PYR": {
+  "pie": {
+   "title": "E PYR->PYR",
+   "n": 108354,
+   "significant": 2594,
+   "parts": [
+    [
+     "monosynaptic",
+     198,
+     "#ff7f0e"
+    ],
+    [
+     "rhythm",
+     798,
+     "#f2c94c"
+    ],
+    [
+     "sub-millisecond",
+     304,
+     "#1f77b4"
+    ],
+    [
+     "selected",
+     148,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     1146,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "source": "../figures/rule_tag_stats/1b_significant_and_selected_E_PYR-PYR.png",
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "pie_I_INT-INT": {
+  "pie": {
+   "title": "I INT->INT",
+   "n": 1412,
+   "significant": 788,
+   "parts": [
+    [
+     "selected",
+     196,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     592,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "source": "../figures/rule_tag_stats/1c_significant_and_selected_I_INT-INT.png",
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "pie_I_INT-PYR": {
+  "pie": {
+   "title": "I INT->PYR",
+   "n": 12269,
+   "significant": 3437,
+   "parts": [
+    [
+     "selected",
+     1694,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     1743,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "source": "../figures/rule_tag_stats/1d_significant_and_selected_I_INT-PYR.png",
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "pie_E_PYR-INT_all": {
+  "pie": {
+   "title": "E PYR->INT, all pairs",
+   "n": 12269,
+   "significant": 2922,
+   "parts": [
+    [
+     "monosynaptic",
+     1383,
+     "#ff7f0e"
+    ],
+    [
+     "rhythm",
+     834,
+     "#f2c94c"
+    ],
+    [
+     "sub-millisecond",
+     266,
+     "#1f77b4"
+    ],
+    [
+     "selected",
+     182,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     257,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "pie_E_PYR-INT_far": {
+  "pie": {
+   "title": "E PYR->INT, pairs \u2265 50 \u00b5m apart",
+   "n": 11142,
+   "significant": 2400,
+   "parts": [
+    [
+     "monosynaptic",
+     1053,
+     "#ff7f0e"
+    ],
+    [
+     "rhythm",
+     804,
+     "#f2c94c"
+    ],
+    [
+     "sub-millisecond",
+     147,
+     "#1f77b4"
+    ],
+    [
+     "selected",
+     158,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     238,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "nsd_post_quarters_inc": {
+  "test": "sfn_nsd pairs with increased CS over POST (Validation).json",
+  "res": "highres",
+  "caption": "NSD POST quarters, PYR->INT pairs increased over POST (validation, RM-ANOVA)",
+  "size": [
+   3.82,
+   5.29
+  ],
+  "title": "increased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "post1",
+   "post2",
+   "post3",
+   "post4"
+  ]
+ },
+ "remaze_persist": {
+  "test": "sfn_nsd pairs that decreased persist into remaze.json",
+  "res": "highres",
+  "caption": "NSD remaze: decreased vs increased vs control pairs (one-way ANOVA + Tukey)",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "remaze",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  }
+ },
+ "nsd_overview_ctrl": {
+  "test": "sfn_nsd pairs control group over whole recording.json",
+  "res": "highres",
+  "caption": "NSD control pairs, whole recording",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "NSD control",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "pre",
+   "maze",
+   "post4",
+   "remaze"
+  ]
+ },
+ "nsd_post_quarters_dec": {
+  "test": "sfn_nsd pairs with decreased CS over POST (Validation).json",
+  "res": "highres",
+  "caption": "NSD POST quarters, PYR->INT pairs decreased over POST (validation, RM-ANOVA)",
+  "size": [
+   3.82,
+   5.29
+  ],
+  "title": "decreased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "post1",
+   "post2",
+   "post3",
+   "post4"
+  ]
+ },
+ "nsd_post_quarters_ctrl": {
+  "test": "sfn_nsd pairs control over POST (Validation).json",
+  "res": "highres",
+  "caption": "NSD POST quarters, control pairs (validation)",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "control",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "post1",
+   "post2",
+   "post3",
+   "post4"
+  ]
+ },
+ "int_inputs": {
+  "int_inputs": "int_inputs.json",
+  "caption": "NSD interneurons: 1111-labelled PYR inputs by label; +/\u2212 = POST Q1->Q4 rate change (5-min bins, Mann-Whitney, FDR)",
+  "size": [
+   7.425,
+   2.4
+  ],
+  "span": "POST Q1->Q4"
+ },
+ "int_network": {
+  "int_network": "int_network.json",
+  "int_inputs": "int_inputs.json",
+  "caption": "NSD 1111-labelled PYR->INT links on the probe by label; +/\u2212 = INT rate change POST Q1->Q4",
+  "size": [
+   8.6,
+   2.7
+  ],
+  "span": "POST Q1->Q4",
+  "title": "NSD",
+  "sessions": [
+   "RatU_Day2NSD",
+   "RatN_Day2"
+  ],
+  "color": "#1f4e9a",
+  "arrow": {
+   "lw": 1.8,
+   "head_length": 0.3,
+   "head_width": 0.175,
+   "scale": 18,
+   "rad": 0.25,
+   "shrink": 5
+  }
+ },
+ "int_inputs_sd": {
+  "int_inputs": "int_inputs_sd.json",
+  "span": "SD1->RS2",
+  "caption": "SD interneurons: 1111-labelled PYR inputs by label; +/\u2212 = SD1->RS2 rate change (5-min bins, Mann-Whitney, FDR)",
+  "size": [
+   7.425,
+   2.4
+  ]
+ },
+ "int_network_sd": {
+  "int_network": "int_network_sd.json",
+  "int_inputs": "int_inputs_sd.json",
+  "span": "SD1->RS2",
+  "caption": "SD 1111-labelled PYR->INT links on the probe by label; +/\u2212 = INT rate change SD1->RS2",
+  "size": [
+   8.6,
+   2.7
+  ],
+  "title": "SD",
+  "sessions": [
+   "RatU_Day4SD",
+   "RatN_Day1"
+  ],
+  "color": "#b8321f",
+  "arrow": {
+   "lw": 1.8,
+   "head_length": 0.3,
+   "head_width": 0.175,
+   "scale": 18,
+   "rad": 0.25,
+   "shrink": 5
+  }
+ },
+ "int_examples": {
+  "int_network": "int_network.json",
+  "int_inputs": "int_inputs.json",
+  "span": "POST Q1->Q4",
+  "title": "NSD",
+  "sessions": [
+   "RatU_Day2NSD",
+   "RatN_Day2"
+  ],
+  "n": 2,
+  "caption": "NSD representative interneurons (RatN, RatU): one per common kind of input direction \u00d7 rate change",
+  "size": [
+   6.25,
+   2.7
+  ],
+  "arrow": {
+   "lw": 1.8,
+   "head_length": 0.3,
+   "head_width": 0.175,
+   "scale": 18,
+   "rad": 0.25,
+   "shrink": 5
+  },
+  "picks": [
+   [
+    "RatN_Day2",
+    131
+   ],
+   [
+    "RatU_Day2NSD",
+    215
+   ]
+  ]
+ },
+ "int_examples_sd": {
+  "int_network": "int_network_sd.json",
+  "int_inputs": "int_inputs_sd.json",
+  "span": "SD1->RS2",
+  "title": "SD",
+  "sessions": [
+   "RatU_Day4SD",
+   "RatN_Day1"
+  ],
+  "n": 2,
+  "caption": "SD representative interneurons (RatN, RatU): one per common kind of input direction \u00d7 rate change",
+  "size": [
+   6.25,
+   2.7
+  ],
+  "arrow": {
+   "lw": 1.8,
+   "head_length": 0.3,
+   "head_width": 0.175,
+   "scale": 18,
+   "rad": 0.25,
+   "shrink": 5
+  },
+  "picks": [
+   [
+    "RatN_Day1",
+    35
+   ],
+   [
+    "RatU_Day4SD",
+    76
+   ]
+  ]
+ },
+ "pie_E_PYR-PYR_far": {
+  "pie": {
+   "title": "E PYR->PYR, pairs \u2265 50 \u00b5m apart",
+   "n": 96658,
+   "significant": 1878,
+   "parts": [
+    [
+     "monosynaptic",
+     100,
+     "#ff7f0e"
+    ],
+    [
+     "rhythm",
+     695,
+     "#f2c94c"
+    ],
+    [
+     "sub-millisecond",
+     112,
+     "#1f77b4"
+    ],
+    [
+     "selected",
+     24,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     947,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "pie_I_INT-PYR_far": {
+  "pie": {
+   "title": "I INT->PYR, pairs \u2265 50 \u00b5m apart",
+   "n": 11142,
+   "significant": 2793,
+   "parts": [
+    [
+     "selected",
+     1284,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     1509,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "pie_I_INT-INT_far": {
+  "pie": {
+   "title": "I INT->INT, pairs \u2265 50 \u00b5m apart",
+   "n": 1316,
+   "significant": 712,
+   "parts": [
+    [
+     "selected",
+     169,
+     "#7fd17f"
+    ],
+    [
+     "not selected",
+     543,
+     "#2f5f2f"
+    ]
+   ]
+  },
+  "size": [
+   5.135,
+   3.7
+  ]
+ },
+ "emerging_progression": {
+  "size": [
+   15.6,
+   4.5
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    198,
+    73,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "Emerging",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    80,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "Emerging",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    240,
+    14,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "Emerging",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    53,
+    209,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "Emerging",
+    "sfn_nsd_post4.json"
+   ]
+  ]
+ },
+ "pies_far": {
+  "pies": [
+   "pie_E_PYR-PYR_far",
+   "pie_E_PYR-INT_far",
+   "pie_I_INT-PYR_far",
+   "pie_I_INT-INT_far"
+  ],
+  "size": [
+   20.99,
+   3.7
+  ],
+  "legend": true
+ },
+ "sleep_timeline": {
+  "size": [
+   10.42,
+   0.6
+  ],
+  "timeline": [
+   [
+    "Post-maze sleep (POST, 9 hours split into four equal length chunks)",
+    [
+     [
+      "post1",
+      1
+     ],
+     [
+      "post2",
+      1
+     ],
+     [
+      "post3",
+      1
+     ],
+     [
+      "post4",
+      1
+     ]
+    ]
+   ],
+   [
+    "Sleep deprivation (SD, 5 h) then recovery sleep (RS), two equal chunks each",
+    [
+     [
+      "SD1",
+      2.5
+     ],
+     [
+      "SD2",
+      2.5
+     ],
+     [
+      "RS1",
+      2
+     ],
+     [
+      "RS2",
+      2
+     ]
+    ]
+   ]
+  ]
+ },
+ "mono_examples": {
+  "size": [
+   2.9,
+   3.26
+  ],
+  "mono_examples": [
+   [
+    "RatU_Day2NSD",
+    212,
+    266,
+    "best"
+   ],
+   [
+    "RatU_Day4SD",
+    1,
+    240,
+    "good"
+   ],
+   [
+    "RatU_Day2NSD",
+    54,
+    266,
+    "ok"
+   ]
+  ]
+ },
+ "pies_E": {
+  "pies": [
+   "pie_E_PYR-PYR_far",
+   "pie_E_PYR-INT_far"
+  ],
+  "size": [
+   11.0,
+   2.7
+  ],
+  "legend": false,
+  "caption": "E connections, pairs \u2265 50 \u00b5m apart"
+ },
+ "pies_I": {
+  "pies": [
+   "pie_I_INT-PYR_far",
+   "pie_I_INT-INT_far"
+  ],
+  "size": [
+   11.0,
+   2.7
+  ],
+  "legend": false,
+  "caption": "I connections, pairs \u2265 50 \u00b5m apart"
+ },
+ "sd_hourly": {
+  "test": "sfn_SD_postByTheHour.json",
+  "res": "highres",
+  "caption": "SD POST by the hour, SD then RS (RM-ANOVA)",
+  "size": [
+   6.49,
+   2.645
+  ],
+  "title": "SD",
+  "ticks": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9"
+  ],
+  "xlabel": "time (h)",
+  "hours": true,
+  "dots": false,
+  "final": true,
+  "view": {
+   "sig_brackets": false,
+   "sig_inside": false
+  },
+  "mark": [
+   5,
+   9,
+   "decrease"
+  ]
+ },
+ "int_singles": {
+  "sources": [
+   [
+    "int_network.json",
+    "int_inputs.json"
+   ],
+   [
+    "int_network_sd.json",
+    "int_inputs_sd.json"
+   ]
+  ],
+  "panel": [
+   2.4,
+   3.0
+  ],
+  "cols": 6,
+  "arrow": {
+   "lw": 1.8,
+   "head_length": 0.3,
+   "head_width": 0.175,
+   "scale": 18,
+   "rad": 0.25,
+   "shrink": 5
+  },
+  "size": [
+   14.4,
+   3.0
+  ],
+  "caption": "every interneuron with its own labelled inputs, per session"
+ },
+ "prog_dec": {
+  "size": [
+   2.4,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatR_Day1NSD",
+    67,
+    24,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatV_Day1NSD",
+    77,
+    176,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ]
+ },
+ "prog_dec_sd": {
+  "size": [
+   2.4,
+   5.29
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "progression": [
+   [
+    "RatU_Day4SD",
+    191,
+    98,
+    [
+     "sd01",
+     "sd02",
+     "rs01",
+     "rs02"
+    ],
+    [
+     "SD1",
+     "SD2",
+     "RS1",
+     "RS2"
+    ],
+    "decrease",
+    "sfn_SD_rs.json"
+   ],
+   [
+    "RatV_Day2SD",
+    37,
+    29,
+    [
+     "sd01",
+     "sd02",
+     "rs01",
+     "rs02"
+    ],
+    [
+     "SD1",
+     "SD2",
+     "RS1",
+     "RS2"
+    ],
+    "decrease",
+    "sfn_SD_rs.json"
+   ]
+  ]
+ },
+ "prog_dec_cand": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    240,
+    14,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    111,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ]
+ },
+ "prog_dec_fits": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatR_Day1NSD",
+    67,
+    24,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatV_Day1NSD",
+    77,
+    176,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "fits_only": true
+ },
+ "prog_dec_cand_fits": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    240,
+    14,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    111,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "decrease",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "fits_only": true
+ },
+ "prog_inc_alt": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    255,
+    209,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    133,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ]
+ },
+ "prog_inc": {
+  "size": [
+   2.4,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    240,
+    14,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    153,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ]
+ },
+ "prog_inc_fits": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    240,
+    14,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    153,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "fits_only": true
+ },
+ "prog_un": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "progression": [
+   [
+    "RatN_Day2",
+    32,
+    49,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "U/N",
+    "sfn_nsd_post4.json"
+   ]
+  ]
+ },
+ "ripple_nsd": {
+  "res": "highres",
+  "size": [
+   3.26,
+   5.29
+  ],
+  "final": true,
+  "test": "sfn_NSD_ripple.json",
+  "caption": "NSD ripple vs non-ripple CS (independent t-test)",
+  "title": "NSD",
+  "view": {
+   "sig_brackets": true,
+   "sig_inside": true
+  }
+ },
+ "prog_ctrl": {
+  "size": [
+   2.4,
+   5.29
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    130,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    105,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ]
+  ]
+ },
+ "prog_ctrl_prev": {
+  "size": [
+   2.4,
+   5.29
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "progression": [
+   [
+    "RatN_Day2",
+    106,
+    130,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    153,
+    219,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ]
+  ]
+ },
+ "prog_ctrl_cand": {
+  "size": [
+   4.8,
+   5.29
+  ],
+  "grid": [
+   2,
+   2
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    130,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    105,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    102,
+    128,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    22,
+    31,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ]
+  ]
+ },
+ "prog_ctrl_cand_fits": {
+  "size": [
+   4.8,
+   5.29
+  ],
+  "grid": [
+   2,
+   2
+  ],
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    130,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    105,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    102,
+    128,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatN_Day2",
+    22,
+    31,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ]
+  ],
+  "fits_only": true
+ },
+ "ccg_pyr_pyr_1": {
+  "pending": "PYR-PYR example CCG",
+  "size": [
+   1.36,
+   3.26
+  ]
+ },
+ "ccg_pyr_pyr_2": {
+  "pending": "PYR-PYR example CCG",
+  "size": [
+   1.36,
+   3.26
+  ]
+ },
+ "prog_ctrl_alt": {
+  "size": [
+   2.6,
+   5.29
+  ],
+  "grid": [
+   2,
+   1
+  ],
+  "progression": [
+   [
+    "RatN_Day2",
+    174,
+    130,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ],
+   [
+    "RatU_Day2NSD",
+    34,
+    266,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    "sfn_nsd_post4.json"
+   ]
+  ]
+ },
+ "sd_overview_dec": {
+  "test": "sfn_sd pairs with decreased CS over whole recording.json",
+  "res": "highres",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "SD decreased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "pre",
+   "maze",
+   "RS2",
+   "remaze"
+  ]
+ },
+ "sd_overview_inc": {
+  "test": "sfn_sd pairs with increased CS over whole recording.json",
+  "res": "highres",
+  "size": [
+   3.5,
+   5.29
+  ],
+  "title": "SD increased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "xrot": 30,
+  "ticks": [
+   "pre",
+   "maze",
+   "RS2",
+   "remaze"
+  ]
+ },
+ "nsd_overview_dec_n": {
+  "test": "sfn_nsd pairs with decreased CS over whole recording.json",
+  "res": "highres",
+  "caption": "NSD decreased subset",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "NSD decreased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "pre",
+   "maze",
+   "post4",
+   "remaze"
+  ]
+ },
+ "nsd_overview_inc_n": {
+  "test": ".history/sfn_nsd pairs with increased CS over whole recording_20261112_013411.json",
+  "res": "highres",
+  "caption": "NSD increased subset",
+  "size": [
+   4.385,
+   5.29
+  ],
+  "title": "NSD increased",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "ticks": [
+   "pre",
+   "maze",
+   "post4",
+   "remaze"
+  ]
+ },
+ "remaze_nsd_half": {
+  "test": "sfn_nsd pairs that decreased persist into remaze.json",
+  "res": "highres",
+  "caption": "NSD remaze: decreased vs increased vs control pairs (one-way ANOVA + Tukey)",
+  "size": [
+   3.24,
+   2.645
+  ],
+  "title": "NSD remaze",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "xrot": 30
+ },
+ "sd_remaze_half": {
+  "test": "sfn_sd pairs that decreased is no different from control.json",
+  "res": "highres",
+  "caption": "NSD remaze: decreased vs increased vs control pairs (one-way ANOVA + Tukey)",
+  "size": [
+   3.24,
+   2.645
+  ],
+  "title": "SD remaze",
+  "final": true,
+  "view": {
+   "sig_inside": true
+  },
+  "xrot": 30
+ },
+ "ccg_pyr_int": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   59,
+   219
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "apart",
+  "caption": "PYR->INT example in CCG & CS: RatU_Day2NSD #59->#219, shank (5,7)",
+  "curves": [
+   "inference"
+  ]
+ },
+ "ccg_int_pyr": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   215,
+   273
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "curves": [
+   "conv"
+  ],
+  "caption": "INT->PYR example (convolution baseline): RatU_Day2NSD #215->#273, shank (6,5)"
+ },
+ "mono_ex_1": {
+  "ccg_example": [
+   "RatN_Day1",
+   50,
+   49
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 1: RatN_Day1 #50->#49"
+ },
+ "mono_ex_2": {
+  "ccg_example": [
+   "RatJ_Day1",
+   10,
+   0
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 2: RatJ_Day1 #10->#0"
+ },
+ "mono_ex_3": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   34,
+   266
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 3: RatU_Day2NSD #34->#266"
+ },
+ "mono_ex_4": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   259,
+   247
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 4: RatU_Day2NSD #259->#247"
+ },
+ "mono_ex_5": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   224,
+   65
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 5: RatU_Day4SD #224->#65"
+ },
+ "mono_ex_6": {
+  "ccg_example": [
+   "RatN_Day2",
+   150,
+   130
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 6: RatN_Day2 #150->#130"
+ },
+ "mono_ex_7": {
+  "ccg_example": [
+   "RatJ_Day1",
+   11,
+   0
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 7: RatJ_Day1 #11->#0"
+ },
+ "mono_ex_8": {
+  "ccg_example": [
+   "RatU_Day1SD",
+   143,
+   36
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 8: RatU_Day1SD #143->#36"
+ },
+ "mono_ex_9": {
+  "ccg_example": [
+   "RatU_Day1SD",
+   135,
+   107
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 9: RatU_Day1SD #135->#107"
+ },
+ "mono_ex_10": {
+  "ccg_example": [
+   "RatK_Day2",
+   12,
+   4
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 10: RatK_Day2 #12->#4"
+ },
+ "mono_ex_11": {
+  "ccg_example": [
+   "RatN_Day1",
+   96,
+   104
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 11: RatN_Day1 #96->#104"
+ },
+ "mono_ex_12": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   95,
+   240
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->INT example 12: RatU_Day4SD #95->#240"
+ },
+ "pyr_pyr_ex": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   246,
+   9
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->PYR example: RatU_Day2NSD #246->#9",
+  "ylim_data": true
+ },
+ "pyr_pyr_ex_2": {
+  "ccg_example": [
+   "RatK_Day2",
+   26,
+   30
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "caption": "PYR->PYR example: RatK_Day2 #26->#30"
+ },
+ "ccg_int_pyr_v2": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   215,
+   273
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "curves": [
+   "inference_trough_fit"
+  ],
+  "caption": "INT->PYR example v2 (fit): RatU_Day2NSD #215->#273"
+ },
+ "ccg_int_pyr_v3": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   215,
+   273
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "curves": [
+   "inference_trough"
+  ],
+  "caption": "INT->PYR example v3 (background): RatU_Day2NSD #215->#273"
+ },
+ "ccg_int_pyr_v4": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   215,
+   273
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "curves": [],
+  "caption": "INT->PYR example v4 (no baseline): RatU_Day2NSD #215->#273"
+ },
+ "timescale_n2_600ms": {
+  "timescale": [
+   "RatN_Day2",
+   17,
+   13
+  ],
+  "window": 600,
+  "size": [
+   3.8,
+   3
+  ],
+  "caption": "Timescale separation, 600 ms: RatN_Day2 #17->#13"
+ },
+ "timescale_n2_20ms": {
+  "timescale": [
+   "RatN_Day2",
+   17,
+   13
+  ],
+  "window": 20,
+  "size": [
+   3.8,
+   3
+  ],
+  "caption": "Timescale separation, 20 ms: RatN_Day2 #17->#13"
+ },
+ "timescale_u2_600ms": {
+  "timescale": [
+   "RatU_Day2NSD",
+   255,
+   209
+  ],
+  "window": 600,
+  "size": [
+   3.8,
+   3
+  ],
+  "caption": "Timescale separation, 600 ms: RatU_Day2NSD #255->#209"
+ },
+ "timescale_u2_20ms": {
+  "timescale": [
+   "RatU_Day2NSD",
+   255,
+   209
+  ],
+  "window": 20,
+  "size": [
+   3.8,
+   3
+  ],
+  "caption": "Timescale separation, 20 ms: RatU_Day2NSD #255->#209"
+ },
+ "ccg_int_pyr_v1": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   215,
+   273
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "curves": [
+   "inference_trough_fit",
+   "inference_trough"
+  ],
+  "caption": "INT->PYR example v1 (fit + background): RatU_Day2NSD #215->#273"
+ },
+ "pick_RatU_Day2NSD_240_14": {
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    240,
+    14,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "increase NSD (you, 22:27); also named for decrease (22:32): RatU_Day2NSD #240->#14"
+ },
+ "pick_RatN_Day2_111_131": {
+  "progression": [
+   [
+    "RatN_Day2",
+    111,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "increase NSD (22:27); also named for decrease (22:32): RatN_Day2 #111->#131"
+ },
+ "pick_RatN_Day2_153_131": {
+  "progression": [
+   [
+    "RatN_Day2",
+    153,
+    131,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "increase",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "increase NSD (22:27): RatN_Day2 #153->#131"
+ },
+ "pick_RatU_Day4SD_191_98": {
+  "progression": [
+   [
+    "RatU_Day4SD",
+    191,
+    98,
+    [
+     "sd01",
+     "sd02",
+     "rs01",
+     "rs02"
+    ],
+    [
+     "SD1",
+     "SD2",
+     "RS1",
+     "RS2"
+    ],
+    "decrease",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "decrease SD (22:35): RatU_Day4SD #191->#98"
+ },
+ "pick_RatV_Day2SD_37_29": {
+  "progression": [
+   [
+    "RatV_Day2SD",
+    37,
+    29,
+    [
+     "sd01",
+     "sd02",
+     "rs01",
+     "rs02"
+    ],
+    [
+     "SD1",
+     "SD2",
+     "RS1",
+     "RS2"
+    ],
+    "decrease",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "decrease SD (22:35): RatV_Day2SD #37->#29"
+ },
+ "pick_RatU_Day2NSD_130_39": {
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    130,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "control NSD (22:40): RatU_Day2NSD #130->#39"
+ },
+ "pick_RatU_Day2NSD_105_39": {
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    105,
+    39,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "control NSD (22:40): RatU_Day2NSD #105->#39"
+ },
+ "pick_RatU_Day2NSD_102_128": {
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    102,
+    128,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "control NSD (22:40): RatU_Day2NSD #102->#128"
+ },
+ "pick_RatN_Day2_22_31": {
+  "progression": [
+   [
+    "RatN_Day2",
+    22,
+    31,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "control",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "control NSD (22:40): RatN_Day2 #22->#31"
+ },
+ "pick_RatU_Day2NSD_53_209": {
+  "progression": [
+   [
+    "RatU_Day2NSD",
+    53,
+    209,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "emerging",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "emerging (09:12): RatU_Day2NSD #53->#209"
+ },
+ "pick_RatU_Day4SD_161_98": {
+  "progression": [
+   [
+    "RatU_Day4SD",
+    161,
+    98,
+    [
+     "sd01",
+     "sd02",
+     "rs01",
+     "rs02"
+    ],
+    [
+     "SD1",
+     "SD2",
+     "RS1",
+     "RS2"
+    ],
+    "emerging",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "emerging (09:12): RatU_Day4SD #161->#98"
+ },
+ "pick_RatK_Day2_29_31": {
+  "progression": [
+   [
+    "RatK_Day2",
+    29,
+    31,
+    [
+     "post_quarter01",
+     "post_quarter02",
+     "post_quarter03",
+     "post_quarter04"
+    ],
+    [
+     "post1",
+     "post2",
+     "post3",
+     "post4"
+    ],
+    "emerging",
+    ""
+   ]
+  ],
+  "grid": [
+   1,
+   1
+  ],
+  "size": [
+   3.8,
+   3.6
+  ],
+  "caption": "emerging (09:12): RatK_Day2 #29->#31"
+ },
+ "single_RatU_Day2NSD_198_73_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   198,
+   73,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #198->#73 (ccg)"
+ },
+ "single_RatU_Day2NSD_198_73_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   198,
+   73,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #198->#73 (fit)"
+ },
+ "single_RatU_Day2NSD_80_39_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   80,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #80->#39 (ccg)"
+ },
+ "single_RatU_Day2NSD_80_39_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   80,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #80->#39 (fit)"
+ },
+ "single_RatU_Day2NSD_240_14_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   240,
+   14,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #240->#14 (ccg)"
+ },
+ "single_RatU_Day2NSD_240_14_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   240,
+   14,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #240->#14 (fit)"
+ },
+ "single_RatU_Day2NSD_53_209_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   53,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #53->#209 (ccg)"
+ },
+ "single_RatU_Day2NSD_53_209_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   53,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #53->#209 (fit)"
+ },
+ "single_RatR_Day1NSD_67_24_ccg": {
+  "single": [
+   "RatR_Day1NSD",
+   67,
+   24,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatR_Day1NSD #67->#24 (ccg)"
+ },
+ "single_RatR_Day1NSD_67_24_fit": {
+  "single": [
+   "RatR_Day1NSD",
+   67,
+   24,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatR_Day1NSD #67->#24 (fit)"
+ },
+ "single_RatV_Day1NSD_77_176_ccg": {
+  "single": [
+   "RatV_Day1NSD",
+   77,
+   176,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatV_Day1NSD #77->#176 (ccg)"
+ },
+ "single_RatV_Day1NSD_77_176_fit": {
+  "single": [
+   "RatV_Day1NSD",
+   77,
+   176,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatV_Day1NSD #77->#176 (fit)"
+ },
+ "single_RatU_Day4SD_191_98_ccg": {
+  "single": [
+   "RatU_Day4SD",
+   191,
+   98,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day4SD #191->#98 (ccg)"
+ },
+ "single_RatU_Day4SD_191_98_fit": {
+  "single": [
+   "RatU_Day4SD",
+   191,
+   98,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day4SD #191->#98 (fit)"
+ },
+ "single_RatV_Day2SD_37_29_ccg": {
+  "single": [
+   "RatV_Day2SD",
+   37,
+   29,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatV_Day2SD #37->#29 (ccg)"
+ },
+ "single_RatV_Day2SD_37_29_fit": {
+  "single": [
+   "RatV_Day2SD",
+   37,
+   29,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatV_Day2SD #37->#29 (fit)"
+ },
+ "single_RatN_Day2_111_131_ccg": {
+  "single": [
+   "RatN_Day2",
+   111,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #111->#131 (ccg)"
+ },
+ "single_RatN_Day2_111_131_fit": {
+  "single": [
+   "RatN_Day2",
+   111,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #111->#131 (fit)"
+ },
+ "single_RatU_Day2NSD_255_209_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   255,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #255->#209 (ccg)"
+ },
+ "single_RatU_Day2NSD_255_209_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   255,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #255->#209 (fit)"
+ },
+ "single_RatN_Day2_133_131_ccg": {
+  "single": [
+   "RatN_Day2",
+   133,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #133->#131 (ccg)"
+ },
+ "single_RatN_Day2_133_131_fit": {
+  "single": [
+   "RatN_Day2",
+   133,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #133->#131 (fit)"
+ },
+ "single_RatN_Day2_153_131_ccg": {
+  "single": [
+   "RatN_Day2",
+   153,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #153->#131 (ccg)"
+ },
+ "single_RatN_Day2_153_131_fit": {
+  "single": [
+   "RatN_Day2",
+   153,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #153->#131 (fit)"
+ },
+ "single_RatN_Day2_32_49_ccg": {
+  "single": [
+   "RatN_Day2",
+   32,
+   49,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #32->#49 (ccg)"
+ },
+ "single_RatN_Day2_32_49_fit": {
+  "single": [
+   "RatN_Day2",
+   32,
+   49,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #32->#49 (fit)"
+ },
+ "single_RatU_Day2NSD_130_39_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   130,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #130->#39 (ccg)"
+ },
+ "single_RatU_Day2NSD_130_39_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   130,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #130->#39 (fit)"
+ },
+ "single_RatU_Day2NSD_105_39_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   105,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #105->#39 (ccg)"
+ },
+ "single_RatU_Day2NSD_105_39_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   105,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #105->#39 (fit)"
+ },
+ "single_RatN_Day2_106_130_ccg": {
+  "single": [
+   "RatN_Day2",
+   106,
+   130,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #106->#130 (ccg)"
+ },
+ "single_RatN_Day2_106_130_fit": {
+  "single": [
+   "RatN_Day2",
+   106,
+   130,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #106->#130 (fit)"
+ },
+ "single_RatU_Day2NSD_153_219_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   153,
+   219,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #153->#219 (ccg)"
+ },
+ "single_RatU_Day2NSD_153_219_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   153,
+   219,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #153->#219 (fit)"
+ },
+ "single_RatU_Day2NSD_102_128_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   102,
+   128,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #102->#128 (ccg)"
+ },
+ "single_RatU_Day2NSD_102_128_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   102,
+   128,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #102->#128 (fit)"
+ },
+ "single_RatN_Day2_22_31_ccg": {
+  "single": [
+   "RatN_Day2",
+   22,
+   31,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #22->#31 (ccg)"
+ },
+ "single_RatN_Day2_22_31_fit": {
+  "single": [
+   "RatN_Day2",
+   22,
+   31,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #22->#31 (fit)"
+ },
+ "single_RatS_Day2NSD_121_91_ccg": {
+  "single": [
+   "RatS_Day2NSD",
+   121,
+   91,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatS_Day2NSD #121->#91 (ccg)"
+ },
+ "single_RatS_Day2NSD_121_91_fit": {
+  "single": [
+   "RatS_Day2NSD",
+   121,
+   91,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatS_Day2NSD #121->#91 (fit)"
+ },
+ "single_RatU_Day2NSD_7_209_ccg": {
+  "single": [
+   "RatU_Day2NSD",
+   7,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #7->#209 (ccg)"
+ },
+ "single_RatU_Day2NSD_7_209_fit": {
+  "single": [
+   "RatU_Day2NSD",
+   7,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #7->#209 (fit)"
+ },
+ "single_RatN_Day1_24_35_ccg": {
+  "single": [
+   "RatN_Day1",
+   24,
+   35,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "ccg",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day1 #24->#35 (ccg)"
+ },
+ "single_RatN_Day1_24_35_fit": {
+  "single": [
+   "RatN_Day1",
+   24,
+   35,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "fit",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day1 #24->#35 (fit)"
+ },
+ "int_singles_apart": {
+  "sources": [
+   [
+    "int_network.json",
+    "int_inputs.json"
+   ],
+   [
+    "int_network_sd.json",
+    "int_inputs_sd.json"
+   ]
+  ],
+  "panel": [
+   3.1,
+   3.0
+  ],
+  "cols": 6,
+  "arrow": {
+   "lw": 1.8,
+   "head_length": 0.3,
+   "head_width": 0.175,
+   "scale": 18,
+   "rad": 0.25,
+   "shrink": 5
+  },
+  "size": [
+   14.4,
+   3.0
+  ],
+  "caption": "every interneuron with its own labelled inputs, one image each",
+  "apart": true
+ },
+ "single_RatU_Day2NSD_198_73_both": {
+  "single": [
+   "RatU_Day2NSD",
+   198,
+   73,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #198->#73 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_80_39_both": {
+  "single": [
+   "RatU_Day2NSD",
+   80,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #80->#39 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_240_14_both": {
+  "single": [
+   "RatU_Day2NSD",
+   240,
+   14,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #240->#14 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_53_209_both": {
+  "single": [
+   "RatU_Day2NSD",
+   53,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #53->#209 (CCG + fit)"
+ },
+ "single_RatR_Day1NSD_67_24_both": {
+  "single": [
+   "RatR_Day1NSD",
+   67,
+   24,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatR_Day1NSD #67->#24 (CCG + fit)"
+ },
+ "single_RatV_Day1NSD_77_176_both": {
+  "single": [
+   "RatV_Day1NSD",
+   77,
+   176,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatV_Day1NSD #77->#176 (CCG + fit)"
+ },
+ "single_RatU_Day4SD_191_98_both": {
+  "single": [
+   "RatU_Day4SD",
+   191,
+   98,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day4SD #191->#98 (CCG + fit)"
+ },
+ "single_RatV_Day2SD_37_29_both": {
+  "single": [
+   "RatV_Day2SD",
+   37,
+   29,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatV_Day2SD #37->#29 (CCG + fit)"
+ },
+ "single_RatN_Day2_111_131_both": {
+  "single": [
+   "RatN_Day2",
+   111,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #111->#131 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_255_209_both": {
+  "single": [
+   "RatU_Day2NSD",
+   255,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #255->#209 (CCG + fit)"
+ },
+ "single_RatN_Day2_133_131_both": {
+  "single": [
+   "RatN_Day2",
+   133,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #133->#131 (CCG + fit)"
+ },
+ "single_RatN_Day2_153_131_both": {
+  "single": [
+   "RatN_Day2",
+   153,
+   131,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #153->#131 (CCG + fit)"
+ },
+ "single_RatN_Day2_32_49_both": {
+  "single": [
+   "RatN_Day2",
+   32,
+   49,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #32->#49 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_130_39_both": {
+  "single": [
+   "RatU_Day2NSD",
+   130,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #130->#39 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_105_39_both": {
+  "single": [
+   "RatU_Day2NSD",
+   105,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #105->#39 (CCG + fit)"
+ },
+ "single_RatN_Day2_106_130_both": {
+  "single": [
+   "RatN_Day2",
+   106,
+   130,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #106->#130 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_153_219_both": {
+  "single": [
+   "RatU_Day2NSD",
+   153,
+   219,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #153->#219 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_102_128_both": {
+  "single": [
+   "RatU_Day2NSD",
+   102,
+   128,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #102->#128 (CCG + fit)"
+ },
+ "single_RatN_Day2_22_31_both": {
+  "single": [
+   "RatN_Day2",
+   22,
+   31,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day2 #22->#31 (CCG + fit)"
+ },
+ "single_RatS_Day2NSD_121_91_both": {
+  "single": [
+   "RatS_Day2NSD",
+   121,
+   91,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatS_Day2NSD #121->#91 (CCG + fit)"
+ },
+ "single_RatU_Day2NSD_7_209_both": {
+  "single": [
+   "RatU_Day2NSD",
+   7,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatU_Day2NSD #7->#209 (CCG + fit)"
+ },
+ "single_RatN_Day1_24_35_both": {
+  "single": [
+   "RatN_Day1",
+   24,
+   35,
+   [
+    "sd01",
+    "sd02",
+    "rs01",
+    "rs02"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "RatN_Day1 #24->#35 (CCG + fit)"
+ },
+ "intint_RatU_Day2NSD_5_39": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   5,
+   39
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "conv"
+  ],
+  "caption": "INT->INT example: RatU_Day2NSD #5->#39",
+  "ybottom": "data"
+ },
+ "intint_RatU_Day4SD_93_98": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   93,
+   98
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "conv"
+  ],
+  "caption": "INT->INT example: RatU_Day4SD #93->#98",
+  "ybottom": "data"
+ },
+ "intint_RatU_Day2NSD_14_209": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   14,
+   209
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "conv"
+  ],
+  "caption": "INT->INT example: RatU_Day2NSD #14->#209",
+  "ybottom": "data"
+ },
+ "intint_RatU_Day2NSD_5_186": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   5,
+   186
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "conv"
+  ],
+  "caption": "INT->INT example: RatU_Day2NSD #5->#186",
+  "ybottom": "data"
+ },
+ "intint_RatU_Day4SD_84_98": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   84,
+   98
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "conv"
+  ],
+  "caption": "INT->INT example: RatU_Day4SD #84->#98",
+  "ybottom": "data"
+ },
+ "dec1111_RatN_Day2_10_13": {
+  "single": [
+   "RatN_Day2",
+   10,
+   13,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #10->#13"
+ },
+ "dec1111_RatN_Day2_27_16": {
+  "single": [
+   "RatN_Day2",
+   27,
+   16,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #27->#16"
+ },
+ "dec1111_RatN_Day2_30_16": {
+  "single": [
+   "RatN_Day2",
+   30,
+   16,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #30->#16"
+ },
+ "dec1111_RatN_Day2_37_47": {
+  "single": [
+   "RatN_Day2",
+   37,
+   47,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #37->#47"
+ },
+ "dec1111_RatN_Day2_46_49": {
+  "single": [
+   "RatN_Day2",
+   46,
+   49,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #46->#49"
+ },
+ "dec1111_RatN_Day2_101_66": {
+  "single": [
+   "RatN_Day2",
+   101,
+   66,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #101->#66"
+ },
+ "dec1111_RatN_Day2_150_130": {
+  "single": [
+   "RatN_Day2",
+   150,
+   130,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #150->#130"
+ },
+ "dec1111_RatN_Day2_161_66": {
+  "single": [
+   "RatN_Day2",
+   161,
+   66,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatN_Day2 #161->#66"
+ },
+ "dec1111_RatR_Day1NSD_91_84": {
+  "single": [
+   "RatR_Day1NSD",
+   91,
+   84,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatR_Day1NSD #91->#84"
+ },
+ "dec1111_RatS_Day2NSD_111_12": {
+  "single": [
+   "RatS_Day2NSD",
+   111,
+   12,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatS_Day2NSD #111->#12"
+ },
+ "dec1111_RatS_Day2NSD_118_101": {
+  "single": [
+   "RatS_Day2NSD",
+   118,
+   101,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatS_Day2NSD #118->#101"
+ },
+ "dec1111_RatS_Day2NSD_123_12": {
+  "single": [
+   "RatS_Day2NSD",
+   123,
+   12,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatS_Day2NSD #123->#12"
+ },
+ "dec1111_RatS_Day2NSD_132_12": {
+  "single": [
+   "RatS_Day2NSD",
+   132,
+   12,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatS_Day2NSD #132->#12"
+ },
+ "dec1111_RatU_Day2NSD_13_247": {
+  "single": [
+   "RatU_Day2NSD",
+   13,
+   247,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #13->#247"
+ },
+ "dec1111_RatU_Day2NSD_54_266": {
+  "single": [
+   "RatU_Day2NSD",
+   54,
+   266,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #54->#266"
+ },
+ "dec1111_RatU_Day2NSD_56_39": {
+  "single": [
+   "RatU_Day2NSD",
+   56,
+   39,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #56->#39"
+ },
+ "dec1111_RatU_Day2NSD_59_219": {
+  "single": [
+   "RatU_Day2NSD",
+   59,
+   219,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #59->#219"
+ },
+ "dec1111_RatU_Day2NSD_184_219": {
+  "single": [
+   "RatU_Day2NSD",
+   184,
+   219,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #184->#219"
+ },
+ "dec1111_RatU_Day2NSD_220_215": {
+  "single": [
+   "RatU_Day2NSD",
+   220,
+   215,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #220->#215"
+ },
+ "dec1111_RatU_Day2NSD_246_209": {
+  "single": [
+   "RatU_Day2NSD",
+   246,
+   209,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #246->#209"
+ },
+ "dec1111_RatU_Day2NSD_256_5": {
+  "single": [
+   "RatU_Day2NSD",
+   256,
+   5,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatU_Day2NSD #256->#5"
+ },
+ "dec1111_RatV_Day1NSD_33_69": {
+  "single": [
+   "RatV_Day1NSD",
+   33,
+   69,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day1NSD #33->#69"
+ },
+ "dec1111_RatV_Day1NSD_66_69": {
+  "single": [
+   "RatV_Day1NSD",
+   66,
+   69,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day1NSD #66->#69"
+ },
+ "dec1111_RatV_Day1NSD_72_69": {
+  "single": [
+   "RatV_Day1NSD",
+   72,
+   69,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day1NSD #72->#69"
+ },
+ "dec1111_RatV_Day1NSD_135_69": {
+  "single": [
+   "RatV_Day1NSD",
+   135,
+   69,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day1NSD #135->#69"
+ },
+ "dec1111_RatV_Day3NSD_52_33": {
+  "single": [
+   "RatV_Day3NSD",
+   52,
+   33,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day3NSD #52->#33"
+ },
+ "dec1111_RatV_Day3NSD_59_70": {
+  "single": [
+   "RatV_Day3NSD",
+   59,
+   70,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day3NSD #59->#70"
+ },
+ "dec1111_RatV_Day3NSD_109_70": {
+  "single": [
+   "RatV_Day3NSD",
+   109,
+   70,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day3NSD #109->#70"
+ },
+ "dec1111_RatV_Day3NSD_131_70": {
+  "single": [
+   "RatV_Day3NSD",
+   131,
+   70,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day3NSD #131->#70"
+ },
+ "dec1111_RatV_Day3NSD_132_70": {
+  "single": [
+   "RatV_Day3NSD",
+   132,
+   70,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day3NSD #132->#70"
+ },
+ "dec1111_RatV_Day3NSD_137_70": {
+  "single": [
+   "RatV_Day3NSD",
+   137,
+   70,
+   [
+    "post_quarter01",
+    "post_quarter02",
+    "post_quarter03",
+    "post_quarter04"
+   ]
+  ],
+  "mode": "both",
+  "size": [
+   2.4,
+   2.1
+  ],
+  "caption": "NSD 1111-decrease, >=1 CI-significant step: RatV_Day3NSD #137->#70"
+ },
+ "rand_best_RatU_Day1SD_48_107": {
+  "ccg_example": [
+   "RatU_Day1SD",
+   48,
+   107
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day1SD #48->#107"
+ },
+ "rand_best_RatU_Day4SD_1_76": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   1,
+   76
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day4SD #1->#76"
+ },
+ "rand_best_RatN_Day2_76_47": {
+  "ccg_example": [
+   "RatN_Day2",
+   76,
+   47
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatN_Day2 #76->#47"
+ },
+ "rand_best_RatU_Day2NSD_252_39": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   252,
+   39
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day2NSD #252->#39"
+ },
+ "rand_best_RatU_Day4SD_160_98": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   160,
+   98
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day4SD #160->#98"
+ },
+ "rand_best_RatU_Day4SD_138_134": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   138,
+   134
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day4SD #138->#134"
+ },
+ "rand_best_RatU_Day1SD_141_107": {
+  "ccg_example": [
+   "RatU_Day1SD",
+   141,
+   107
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day1SD #141->#107"
+ },
+ "rand_best_RatV_Day3NSD_52_33": {
+  "ccg_example": [
+   "RatV_Day3NSD",
+   52,
+   33
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatV_Day3NSD #52->#33"
+ },
+ "rand_best_RatU_Day4SD_112_76": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   112,
+   76
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day4SD #112->#76"
+ },
+ "rand_best_RatN_Day1_97_89": {
+  "ccg_example": [
+   "RatN_Day1",
+   97,
+   89
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatN_Day1 #97->#89"
+ },
+ "rand_best_RatU_Day2NSD_154_219": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   154,
+   219
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day2NSD #154->#219"
+ },
+ "rand_best_RatU_Day4SD_159_134": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   159,
+   134
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day4SD #159->#134"
+ },
+ "rand_best_RatU_Day2NSD_18_73": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   18,
+   73
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day2NSD #18->#73"
+ },
+ "rand_best_RatU_Day2NSD_285_215": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   285,
+   215
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day2NSD #285->#215"
+ },
+ "rand_best_RatN_Day2_160_131": {
+  "ccg_example": [
+   "RatN_Day2",
+   160,
+   131
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatN_Day2 #160->#131"
+ },
+ "rand_best_RatU_Day2NSD_245_209": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   245,
+   209
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day2NSD #245->#209"
+ },
+ "rand_best_RatU_Day4SD_195_98": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   195,
+   98
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "best",
+  "caption": "random PYR->INT (best, \u226550 \u00b5m): RatU_Day4SD #195->#98"
+ },
+ "rand_good_RatV_Day2SD_75_100": {
+  "ccg_example": [
+   "RatV_Day2SD",
+   75,
+   100
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatV_Day2SD #75->#100"
+ },
+ "rand_good_RatU_Day1SD_154_107": {
+  "ccg_example": [
+   "RatU_Day1SD",
+   154,
+   107
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day1SD #154->#107"
+ },
+ "rand_good_RatU_Day2NSD_54_247": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   54,
+   247
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day2NSD #54->#247"
+ },
+ "rand_good_RatU_Day2NSD_265_39": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   265,
+   39
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day2NSD #265->#39"
+ },
+ "rand_good_RatS_Day2NSD_41_87": {
+  "ccg_example": [
+   "RatS_Day2NSD",
+   41,
+   87
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatS_Day2NSD #41->#87"
+ },
+ "rand_good_RatN_Day2_160_130": {
+  "ccg_example": [
+   "RatN_Day2",
+   160,
+   130
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatN_Day2 #160->#130"
+ },
+ "rand_good_RatU_Day4SD_195_84": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   195,
+   84
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day4SD #195->#84"
+ },
+ "rand_good_RatU_Day2NSD_282_73": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   282,
+   73
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day2NSD #282->#73"
+ },
+ "rand_good_RatN_Day1_61_41": {
+  "ccg_example": [
+   "RatN_Day1",
+   61,
+   41
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatN_Day1 #61->#41"
+ },
+ "rand_good_RatN_Day1_154_93": {
+  "ccg_example": [
+   "RatN_Day1",
+   154,
+   93
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatN_Day1 #154->#93"
+ },
+ "rand_good_RatS_Day2NSD_43_110": {
+  "ccg_example": [
+   "RatS_Day2NSD",
+   43,
+   110
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatS_Day2NSD #43->#110"
+ },
+ "rand_good_RatV_Day1NSD_106_69": {
+  "ccg_example": [
+   "RatV_Day1NSD",
+   106,
+   69
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatV_Day1NSD #106->#69"
+ },
+ "rand_good_RatN_Day1_50_35": {
+  "ccg_example": [
+   "RatN_Day1",
+   50,
+   35
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatN_Day1 #50->#35"
+ },
+ "rand_good_RatU_Day2NSD_265_219": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   265,
+   219
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day2NSD #265->#219"
+ },
+ "rand_good_RatU_Day4SD_1_165": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   1,
+   165
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day4SD #1->#165"
+ },
+ "rand_good_RatU_Day4SD_103_76": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   103,
+   76
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day4SD #103->#76"
+ },
+ "rand_good_RatU_Day2NSD_159_219": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   159,
+   219
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "good",
+  "caption": "random PYR->INT (good, \u226550 \u00b5m): RatU_Day2NSD #159->#219"
+ },
+ "rand_ok_RatS_Day3SD_76_83": {
+  "ccg_example": [
+   "RatS_Day3SD",
+   76,
+   83
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatS_Day3SD #76->#83"
+ },
+ "rand_ok_RatN_Day1_115_104": {
+  "ccg_example": [
+   "RatN_Day1",
+   115,
+   104
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day1 #115->#104"
+ },
+ "rand_ok_RatN_Day1_72_35": {
+  "ccg_example": [
+   "RatN_Day1",
+   72,
+   35
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day1 #72->#35"
+ },
+ "rand_ok_RatN_Day1_159_104": {
+  "ccg_example": [
+   "RatN_Day1",
+   159,
+   104
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day1 #159->#104"
+ },
+ "rand_ok_RatU_Day2NSD_157_227": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   157,
+   227
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatU_Day2NSD #157->#227"
+ },
+ "rand_ok_RatN_Day2_101_25": {
+  "ccg_example": [
+   "RatN_Day2",
+   101,
+   25
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day2 #101->#25"
+ },
+ "rand_ok_RatS_Day3SD_53_91": {
+  "ccg_example": [
+   "RatS_Day3SD",
+   53,
+   91
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatS_Day3SD #53->#91"
+ },
+ "rand_ok_RatN_Day2_35_66": {
+  "ccg_example": [
+   "RatN_Day2",
+   35,
+   66
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day2 #35->#66"
+ },
+ "rand_ok_RatN_Day2_153_183": {
+  "ccg_example": [
+   "RatN_Day2",
+   153,
+   183
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day2 #153->#183"
+ },
+ "rand_ok_RatJ_Day1_31_0": {
+  "ccg_example": [
+   "RatJ_Day1",
+   31,
+   0
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatJ_Day1 #31->#0"
+ },
+ "rand_ok_RatV_Day2SD_59_100": {
+  "ccg_example": [
+   "RatV_Day2SD",
+   59,
+   100
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatV_Day2SD #59->#100"
+ },
+ "rand_ok_RatU_Day4SD_177_240": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   177,
+   240
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatU_Day4SD #177->#240"
+ },
+ "rand_ok_RatN_Day2_9_31": {
+  "ccg_example": [
+   "RatN_Day2",
+   9,
+   31
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day2 #9->#31"
+ },
+ "rand_ok_RatU_Day4SD_145_89": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   145,
+   89
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatU_Day4SD #145->#89"
+ },
+ "rand_ok_RatN_Day1_133_49": {
+  "ccg_example": [
+   "RatN_Day1",
+   133,
+   49
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatN_Day1 #133->#49"
+ },
+ "rand_ok_RatU_Day2NSD_252_219": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   252,
+   219
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "quality": "ok",
+  "caption": "random PYR->INT (ok, \u226550 \u00b5m): RatU_Day2NSD #252->#219"
+ },
+ "pyrpyr_RatR_Day2SD_17_19": {
+  "ccg_example": [
+   "RatR_Day2SD",
+   17,
+   19
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->PYR example: RatR_Day2SD #17->#19"
+ },
+ "pyrpyr_RatS_Day2NSD_68_7": {
+  "ccg_example": [
+   "RatS_Day2NSD",
+   68,
+   7
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->PYR example: RatS_Day2NSD #68->#7"
+ },
+ "pyrpyr_RatN_Day1_141_120": {
+  "ccg_example": [
+   "RatN_Day1",
+   141,
+   120
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->PYR example: RatN_Day1 #141->#120"
+ },
+ "pyrpyr_RatU_Day2NSD_200_175": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   200,
+   175
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->PYR example: RatU_Day2NSD #200->#175"
+ },
+ "pyrpyr_RatN_Day1_156_129": {
+  "ccg_example": [
+   "RatN_Day1",
+   156,
+   129
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->PYR example: RatN_Day1 #156->#129"
+ },
+ "pyrpyr_RatN_Day2_85_135": {
+  "ccg_example": [
+   "RatN_Day2",
+   85,
+   135
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->PYR example: RatN_Day2 #85->#135"
+ },
+ "pyrint_RatU_Day4SD_166_134": {
+  "ccg_example": [
+   "RatU_Day4SD",
+   166,
+   134
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->INT example: RatU_Day4SD #166->#134"
+ },
+ "pyrint_RatU_Day2NSD_273_209": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   273,
+   209
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->INT example: RatU_Day2NSD #273->#209"
+ },
+ "pyrint_RatU_Day2NSD_102_219": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   102,
+   219
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->INT example: RatU_Day2NSD #102->#219"
+ },
+ "pyrint_RatU_Day2NSD_81_266": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   81,
+   266
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->INT example: RatU_Day2NSD #81->#266"
+ },
+ "pyrint_RatU_Day2NSD_130_39": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   130,
+   39
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->INT example: RatU_Day2NSD #130->#39"
+ },
+ "pyrint_RatU_Day2NSD_231_229": {
+  "ccg_example": [
+   "RatU_Day2NSD",
+   231,
+   229
+  ],
+  "size": [
+   3.8,
+   3
+  ],
+  "inset": "in",
+  "curves": [
+   "inference"
+  ],
+  "caption": "PYR->INT example: RatU_Day2NSD #231->#229"
+ }
+}

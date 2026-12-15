@@ -315,7 +315,7 @@ class NeuronsDataset(AnalysisDataset):
     def _theme_intervals(self, key, theme, labels, t0, t1) -> tuple:
         """Active intervals for one theme's label whitelist within [t0,t1]. Returns (intervals, dur)."""
         from neuropy.analyses.epoch_filter import EpochFilter
-        active = {str(x) for x in (labels or [])}  # whitelist: keep only these
+        active = None if labels is None else {str(x) for x in labels}  # whitelist; None keeps every label
         bounds = []
         ep = self.get_themes(key).get(theme) if theme != 'segments' else None
         if ep is not None:
@@ -323,14 +323,13 @@ class NeuronsDataset(AnalysisDataset):
                       for s, e, lb in zip(ep.starts, ep.stops, ep.labels)]
             if len({lb for _, _, lb in bounds if lb}) <= 1:  # single-label theme → theme name
                 bounds = [(s, e, theme) for s, e, _ in bounds]
-        if active:
-            bounds = [b for b in bounds if b[2] in active]
-        if not bounds:
+        # every bound stays: NONE is their complement
+        if not bounds or not (active is None or active & ({b[2] for b in bounds} | {EpochFilter.NONE_LABEL})):
             return [], 0.0   # no label match → skip session
-        result = EpochFilter(bounds).filter(active or {lb for _, _, lb in bounds}, t0, t1)
-        if result is False or result[0] is None:
+        result = EpochFilter(bounds).filter({lb for _, _, lb in bounds} if active is None else active, t0, t1)
+        if result is False:
             return [], 0.0
-        return result
+        return ([(t0, t1)], t1 - t0) if result[0] is None else result
 
     def label_intervals(self, key, label: str) -> list | None:
         """An epoch label's intervals over the session, from whichever theme carries it; None if none does."""
@@ -565,6 +564,18 @@ class NeuronsDataset(AnalysisDataset):
             if isinstance(ep, Epoch) and ep.n_epochs > 0:
                 themes[name] = ep
         return themes
+
+    def positions(self, key: Key) -> np.ndarray | None:
+        """Per position, x/y in µm: the dataset's own unit coordinates, else its peak channel's on the probe."""
+        neurons = self.neurons_for(key)
+        xy = (neurons.metadata or {}).get('positions')
+        if xy is not None:
+            return np.asarray(xy, dtype=float)
+        pg = self.probe_info.get(key.nd())
+        if pg is None or neurons.peak_channels is None:
+            return None
+        ch = np.asarray(neurons.peak_channels, dtype=int)
+        return pg.to_dataframe().set_index('channel_id')[['x', 'y']].reindex(ch).fillna(0.0).to_numpy(dtype=float)
 
     def ids_at(self, key: Key) -> list:
         """Neuron ids of a pair Key: pairs index the filtered list, tags and groups use ids."""

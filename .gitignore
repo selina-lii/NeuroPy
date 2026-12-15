@@ -157,3 +157,16 @@ plan.md
 .claude/
 .agents/
 .cursor/
+# my safety backups
+backups_claude/
+
+# poster renders (scripts + json tracked)
+notebooks/poster/*.pdf
+notebooks/poster/*.pptx
+notebooks/poster/*.png
+
+# generated outputs
+images/conn_strength_1219/
+notebooks/figures/
+examples/Data/
+docs_sphinx/_build/

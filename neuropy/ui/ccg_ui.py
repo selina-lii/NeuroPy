@@ -16,6 +16,7 @@ from pyqtgraph.Qt.QtWidgets import (
 )
 from pyqtgraph.Qt.QtGui import QKeySequence, QCloseEvent, QAction, QShortcut
 from neuropy.analyses.neurons_dataset import Key
+from neuropy.analyses.pair_selection_data import DerivedRule
 from neuropy.analyses.utils import JsonSavable
 from neuropy.ui.app_state import AppState, _ALL_SEGS
 from neuropy.ui.pair_selection_panel import PairSelectionPanelContainer
@@ -26,6 +27,8 @@ from neuropy.ui.dialogs import (
 )
 from neuropy.ui.stats_tests_frontend import StatsTestTabs
 from neuropy.ui.jitter_ui import JitterManager
+from neuropy.ui.plugin_hooks import qt_plugins
+from neuropy.ui.pair_jobs import PairJobQueue
 from neuropy.ui.time_slider import CustomCCGManager, TimeSliderPanel
 from neuropy.ui.menubar import ReviewMenuBar, IndexBar
 from neuropy.ui.ccg_panel import CorrelogramPanel
@@ -119,6 +122,7 @@ class UIStates(JsonSavable):
         self.active_extend = ''           # stored extend set the rows read from
         self.slider_filters: dict = {}    # TimeSliderBackend filter_checks + per_theme_label_state
         self.stats_docks = ''             # stats-test dock arrangement, base64
+        self.stats_universal: dict = {}   # project dir -> the universal rules every stats test shares
 
     def __setstate__(self, state: dict) -> None:
         """settings is one nested object, not a dict of them — rebuild it here."""
@@ -299,9 +303,12 @@ class CCGReviewUI(QMainWindow):
         self.prediction_store = None      # set by ClassifierDialog after a run
         self.classifier_dialog = None     # kept alive so it stays non-modal
 
-        self.jitter_mgr = JitterManager(self.nav, cd)
-        self.jitter_mgr.completed.connect(self._on_jitter_completed)
-        self.jitter_mgr.failed.connect(self._on_jitter_failed)
+        self.pair_jobs = PairJobQueue(self.nav, self.nav.max_jitter_queue)
+        self.jitter_mgr = JitterManager(self.nav, cd, self.pair_jobs)
+        self.plugin_managers = [m for q in qt_plugins() for m in q.managers(self.nav, cd, self.pair_jobs)]
+        for mgr in self.pair_methods:
+            mgr.completed.connect(lambda ref, tgt, *_, m=mgr: self._on_pair_job_completed(m, ref, tgt))
+            mgr.failed.connect(lambda msg, m=mgr: QMessageBox.critical(self, f"{m.LABEL} error", msg))
 
         self.custom_mgr = CustomCCGManager(self)
         self.all_sess_mgr = AllSessionMode(self.nav)
@@ -405,11 +412,10 @@ class CCGReviewUI(QMainWindow):
         # Center: CCG panel
         self.mainview = CorrelogramPanel(self.nav)
         self.mainview.set_jitter_mgr(self.jitter_mgr)
+        self.mainview.set_pair_managers(self.pair_methods)
         self.mainview._theme_fn = lambda: self.theme
         self.mainview.corr_section.extend_save_requested.connect(self._on_extend_save)
         self.mainview.corr_section.extend_load_requested.connect(self._on_extend_load)
-        self.jitter_mgr.status_changed.connect(
-            lambda text: self.mainview.jitter_section.set_running(bool(text)))
         self.center_stack = QStackedWidget()
         self.center_stack.addWidget(self.mainview)
         center_scroll = QScrollArea()
@@ -449,8 +455,11 @@ class CCGReviewUI(QMainWindow):
 
         ReviewMenuBar(self).build()
         self.status_bar = BottomStatusBar(self.nav, self.statusBar(), self)
-        self.stats_panel = StatsTestTabs(self.nav, self.ui_states.stats_docks)
+        self.stats_panel = StatsTestTabs(self.nav, self.ui_states.stats_docks, self._project_universal())
         self.stats_panel.resize(1100, 750)
+        self.stats_panel.universal_changed.connect(self._on_stats_universal_changed)
+        for q in qt_plugins():
+            q.attach(self)
 
     def _offer_save_before_switch(self) -> bool:
         """Save unsaved selections before they leave scope; False cancels the switch."""
@@ -476,13 +485,26 @@ class CCGReviewUI(QMainWindow):
         print(f"[CCGReviewUI] project → {project_dir} (config={config_name})",
               flush=True)
 
+    def _project_universal(self) -> list:
+        return [DerivedRule(**r) for r in self.ui_states.stats_universal.get(self._project_dir, [])]
+
+    def _stash_universal(self) -> None:
+        self.ui_states.stats_universal[self._project_dir] = [r.serialize() for r in self.stats_panel.universal]
+
+    def _on_stats_universal_changed(self, _rules: list) -> None:
+        self._stash_universal()
+        self.ui_states.save()
+
     def _adopt_project(self, new_cd: 'CCGDataset'):
         """Point every panel at *new_cd* and reload the current session through it."""
         self.nav.set_cd(new_cd)   # self.cd is a read-only property → nav.cd
         self.nav.set_cross_session_handles([])   # they name the old project's sessions
+        self._stash_universal()
         self._project_dir = _Path(new_cd.save_path).name   # cd owns the path; combo reads this
+        self.stats_panel.share_universal(self._project_universal())   # rules name the project's own tags
         self._nd_by_project[self._project_dir] = new_cd.nd
-        self.jitter_mgr.set_cd(new_cd)
+        for mgr in self.pair_methods:
+            mgr.set_cd(new_cd)
         self.time_slider.cd = new_cd
 
         # a freshly built project has different sessions entirely -> fall back to its first;
@@ -628,17 +650,17 @@ class CCGReviewUI(QMainWindow):
         _sc("Ctrl+Y",         self._redo)
         _sc("Ctrl+Shift+Z",   self._redo)
 
-    def _on_jitter_completed(self, ref, tgt, _res_key, _seg_key):
+    @property
+    def pair_methods(self) -> tuple:
+        """Every pair method's manager on the shared queue."""
+        return self.jitter_mgr, *self.plugin_managers
+
+    def _on_pair_job_completed(self, mgr, ref, tgt):
         inds = self.nav.current_pair_inds
         if inds is not None and int(inds[0]) == ref and int(inds[1]) == tgt:
-            self.jitter_mgr.mark_viewed(ref, tgt)
+            mgr.mark_viewed(ref, tgt)
             self.mainview.request_render()
-        self.mainview.jitter_section.set_running(False)
         self.status_bar.refresh()
-
-    def _on_jitter_failed(self, msg: str):
-        self.mainview.jitter_section.set_running(False)
-        QMessageBox.critical(self, "Jitter error", msg)
 
     def _on_spike_attribution_set(self, bin_val: float, unit: str):
         nav = self.nav
@@ -833,6 +855,7 @@ class CCGReviewUI(QMainWindow):
         s.active_extend = self.nav.active_extend
         s.slider_filters = self.time_slider.backend.filter_snapshot()
         s.stats_docks = self.stats_panel.dock_state()
+        self._stash_universal()
         s.collapsed_panels = [a for a in self._panel_splitter_map
                               if not self._panel_target(a).isVisible()]
         s.save()   # settings / panel_sizes already live on s

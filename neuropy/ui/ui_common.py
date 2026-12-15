@@ -25,6 +25,7 @@ import collections
 import dataclasses
 import datetime
 import multiprocessing as _mp
+import queue as _queue
 import os
 import threading
 from typing import Generic, TypeVar
@@ -316,6 +317,7 @@ class BackgroundTaskRunner:
         self._pending: collections.deque = collections.deque()
         self._proc             = None
         self._result_queue     = None
+        self._result           = None  # read off the queue while the process runs
         self._poll_id          = None  # framework-specific handle; set by caller
         self._root             = None  # set only when start_polling() used
         self._qt_timer         = None  # set by start_polling_qt()
@@ -355,18 +357,22 @@ class BackgroundTaskRunner:
         return True
 
 
+    def _drain(self) -> None:
+        """Take the result off the queue: a child holding a result larger than the pipe buffer cannot exit until it is read."""
+        if self._use_result_queue and self._result_queue is not None and self._result is None:
+            try:
+                self._result = self._result_queue.get_nowait()
+            except _queue.Empty:
+                pass
+
     def poll(self) -> tuple:
         """Return (completed_task, result) when done; (None, None) if still running."""
+        self._drain()
         if self.is_running():
             return None, None
+        self._drain()
         completed = self._pending.popleft() if self._pending else None
-        result    = None
-        if self._use_result_queue and self._result_queue is not None:
-            try:
-                if not self._result_queue.empty():
-                    result = self._result_queue.get_nowait()
-            except Exception:
-                pass
+        result, self._result = self._result, None
         if self._proc is not None:
             if hasattr(self._proc, 'join'):
                 self._proc.join(timeout=1)
